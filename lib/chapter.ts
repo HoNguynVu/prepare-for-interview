@@ -1,5 +1,6 @@
 import { levelLabels, type Level } from "./navigation";
 import type { Messages } from "./i18n";
+import { mermaidToFlowchart } from "./mermaid";
 
 /**
  * Schema of a structured "chapter" file (content/<locale>/<topic>/<slug>.json).
@@ -90,6 +91,7 @@ export interface ChapterSection {
   comparison_table?: ChapterTable;
   worked_examples?: WorkedExample[];
   question_ids?: string[];
+  source_urls?: string[];
 }
 
 /** Layered header/data blocks (OSI encapsulation). Has no `type` in the data. */
@@ -138,7 +140,32 @@ export interface ImageDiagramData {
   chart_data?: { x_unit: string; y_unit: string; values: number[]; illustrative_only: boolean };
 }
 
+/** Mermaid source as authored in the data; converted to a FlowchartDiagramData when the chapter is loaded. */
+export interface MermaidDiagramData {
+  format: "mermaid";
+  description?: string;
+  code: string;
+}
+
 export type ChapterDiagram = EncapsulationDiagramData | FlowchartDiagramData | NatTableDiagramData | ImageDiagramData;
+
+export interface StudySession {
+  session: number;
+  title: string;
+  section_orders: number[];
+  estimated_minutes?: number;
+  practice?: string;
+}
+
+export interface SampleToken {
+  id: string;
+  title: string;
+  kind?: string;
+  is_real_token?: boolean;
+  header: Record<string, unknown>;
+  payload: Record<string, unknown>;
+  notes?: string[];
+}
 
 export interface Chapter {
   id: string;
@@ -155,6 +182,9 @@ export interface Chapter {
   mnemonics?: { purpose: string; text: string; mapping?: string }[];
   header_sizes?: { header: string; size: string }[];
   diagrams?: Record<string, ChapterDiagram>;
+  glossary?: { term: string; definition: string }[];
+  sample_tokens?: SampleToken[];
+  study_plan?: StudySession[];
   questions: ChapterQuestion[];
   exercises?: { id: string; prompt: string; answer_md: string; diagram_refs?: string[] }[];
   quiz?: {
@@ -167,6 +197,22 @@ export interface Chapter {
   key_takeaways?: string[];
   references?: { id?: string; title: string; url: string; type?: string; note?: string }[];
   next_chapter?: { id: string; title: string };
+}
+
+/** Replaces Mermaid diagrams with flowcharts the renderer understands; unsupported ones are dropped. */
+export function normalizeDiagrams(chapter: Chapter): Chapter {
+  const raw = chapter.diagrams as Record<string, ChapterDiagram | MermaidDiagramData> | undefined;
+  if (!raw) return chapter;
+  const diagrams: Record<string, ChapterDiagram> = {};
+  for (const [id, d] of Object.entries(raw)) {
+    if ("format" in d && d.format === "mermaid") {
+      const flowchart = mermaidToFlowchart(d.code, d.description);
+      if (flowchart) diagrams[id] = flowchart;
+    } else {
+      diagrams[id] = d as ChapterDiagram;
+    }
+  }
+  return { ...chapter, diagrams };
 }
 
 /** New chapters may name several diagrams; the original single ref remains a fallback. */
@@ -199,6 +245,7 @@ export function normalizeLevel(raw?: string): Level {
 /** Plain text of a chapter, used for the search index. */
 export function chapterSearchText(c: Chapter): string {
   const parts: string[] = [c.subtitle ?? "", ...(c.learning_objectives ?? [])];
+  for (const g of c.glossary ?? []) parts.push(g.term, g.definition);
   for (const s of c.sections) {
     parts.push(s.title, s.content_md ?? "", ...(s.key_points ?? []));
     for (const ex of s.worked_examples ?? []) parts.push(ex.title, ...ex.steps_md);
@@ -241,6 +288,8 @@ export function makeLabeler(labels: Record<string, string>): Labeler {
 
 export const CHAPTER_ANCHORS = {
   quickRef: "quick-reference",
+  sampleTokens: "sample-tokens",
+  glossary: "glossary",
   questionBank: "question-bank",
   exercises: "exercises",
   quiz: "quiz",
@@ -257,6 +306,8 @@ export function chapterToc(c: Chapter, L: Labeler): { id: string; text: string; 
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
     .map((s) => ({ id: s.id, text: s.title, depth: 1 }));
   if (hasQuickRef(c)) toc.push({ id: CHAPTER_ANCHORS.quickRef, text: L("quickReference"), depth: 1 });
+  if (c.sample_tokens?.length) toc.push({ id: CHAPTER_ANCHORS.sampleTokens, text: L("sampleTokens"), depth: 1 });
+  if (c.glossary?.length) toc.push({ id: CHAPTER_ANCHORS.glossary, text: L("glossary"), depth: 1 });
   if (c.questions.length) toc.push({ id: CHAPTER_ANCHORS.questionBank, text: L("questionBank"), depth: 1 });
   if (c.exercises?.length) toc.push({ id: CHAPTER_ANCHORS.exercises, text: L("exercises"), depth: 1 });
   if (c.quiz?.length) toc.push({ id: CHAPTER_ANCHORS.quiz, text: L("quiz"), depth: 1 });

@@ -1,0 +1,3285 @@
+{
+  "schema_version": "1.0",
+  "course": {
+    "id": "backend-identity",
+    "title": "JWT, OAuth 2.0 và Microsoft Entra ID cho Backend",
+    "description": "Giáo trình tiếng Việt từ nền tảng đến triển khai SSO SPA–API, user migration và phỏng vấn Backend Intern/Junior; có phần nâng cao và ví dụ TypeScript/.NET.",
+    "planned_chapters": [
+      {
+        "order": 1,
+        "id": "identity-01",
+        "title": "JWT, OAuth/OIDC và Entra ID: hiểu đúng và triển khai SPA–API"
+      }
+    ]
+  },
+  "chapter": {
+    "id": "identity-01",
+    "order": 1,
+    "slug": "jwt-oauth2-oidc-microsoft-entra-id",
+    "title": "JWT, OAuth/OIDC và Microsoft Entra ID",
+    "subtitle": "Từ issuer và audience đến MSAL SPA, backend verify token và phân quyền dữ liệu cũ.",
+    "level": "beginner-intermediate",
+    "estimated_study_minutes": 480,
+    "learning_objectives": [
+      "Phân biệt JWT format, OAuth 2.0, OpenID Connect, MSAL và Entra identity platform.",
+      "Giải thích header/payload/signature, Base64URL, HMAC, RSA và vì sao decode không phải verify.",
+      "Đọc iss/aud/sub/exp/nbf/iat/jti và các claim Entra tid/oid/azp/scp/roles/groups.",
+      "Mô tả authorization code, callback, PKCE, state và nonce trong SPA/server-managed login.",
+      "Chuẩn bị registration SPA/API, scope/consent, token version và bốn biến cấu hình backend.",
+      "Thiết kế direct Entra access-token verification bằng trusted metadata/JWKS và phân quyền DB.",
+      "Liên kết user legacy với immutable external identity mà không tự cấp quyền theo email.",
+      "Phân tích refresh/logout/revocation, token storage, CORS, CSRF, XSS và BOLA.",
+      "Lựa chọn direct token, JWT app riêng, BFF hoặc OBO theo nhu cầu và trade-off.",
+      "Debug 401/403/sai audience/token Graph và thiết kế các negative tests có giá trị.",
+      "Trả lời câu hỏi phỏng vấn bằng định nghĩa, luồng và tình huống cụ thể."
+    ],
+    "sections": [
+      {
+        "id": "s01-big-picture",
+        "order": 1,
+        "title": "Bản đồ kiến thức: đăng nhập khác với được phép làm gì?",
+        "type": "theory",
+        "content_md": "Một app Survey đã chạy từ trước, có user, role Manager và dữ liệu theo StoreCode. Bây giờ công ty muốn nhân viên đăng nhập bằng tài khoản Microsoft. Ta cần trả lời hai câu hỏi độc lập:\n\n1. **Authentication — xác thực:** request này đại diện cho ai? Entra xác thực nhân viên; BE xác thực access token để biết request mang identity nào.\n2. **Authorization — phân quyền:** identity đó có được xem, sửa hoặc duyệt survey này không? BE dùng scope, trạng thái user, permission trong DB và quyền trên đối tượng dữ liệu.\n\nĐăng nhập Microsoft thành công không tự biến người dùng thành admin của app. Nhân viên đúng tenant vẫn có thể chưa được cấp tài khoản app hoặc không có quyền duyệt.\n\n| Thành phần | Trách nhiệm |\n|---|---|\n| User | Đăng nhập và thực hiện tác vụ |\n| FE SPA + MSAL | Điều hướng đăng nhập, lấy token cho đúng API, gửi Bearer token |\n| Entra ID | Xác thực, áp dụng chính sách công ty, phát hành token |\n| API BE | Xác thực token, nối identity với user nội bộ, kiểm tra quyền |\n| Database app | Giữ UserId nội bộ, quyền và dữ liệu nghiệp vụ |\n\n**Mô hình chính trong bài:** FE dùng MSAL Browser; Entra ID workforce phát hành access token cho Survey API; BE dùng trực tiếp token đó. Không có JWT app thứ hai và không cần endpoint exchange trong mô hình chính. Các mô hình B2C, BE callback và JWT riêng sẽ được học như lựa chọn khác.\n\nĐọc lần đầu theo thứ tự. Khi triển khai, tập trung phần 12–21. Khi phỏng vấn, mở ngân hàng questions và luyện trả lời ngắn trước, rồi giải thích bằng ví dụ.",
+        "key_points": [
+          "Xác thực xác định danh tính; phân quyền quyết định hành động và phạm vi dữ liệu.",
+          "MSAL là thư viện phía client, Entra là identity platform, JWT là định dạng token.",
+          "Không đưa quyền admin từ dữ liệu FE gửi lên vào ngữ cảnh tin cậy."
+        ],
+        "question_ids": [
+          "q-identity01-001",
+          "q-identity01-002",
+          "q-identity01-003"
+        ],
+        "source_urls": [
+          "https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation"
+        ]
+      },
+      {
+        "id": "s02-jwt-structure",
+        "order": 2,
+        "title": "JWT từ đầu: header, payload, signature và Base64URL",
+        "type": "theory",
+        "content_md": "**JWT (JSON Web Token)** là cách biểu diễn tập claim gọn để trao đổi giữa các bên. Claim là một lời khẳng định, ví dụ “token này do Entra phát hành” hoặc “token này dành cho Survey API”.\n\nJWT có chữ ký ở dạng JWS Compact thường có ba phần, ngăn bằng dấu chấm:\n~~~text\nBASE64URL(header).BASE64URL(payload).BASE64URL(signature)\n~~~\nVí dụ header:\n~~~json\n{\"alg\":\"RS256\",\"typ\":\"JWT\",\"kid\":\"key-2026-demo\"}\n~~~\nVí dụ payload:\n~~~json\n{\"iss\":\"https://auth.example.com\",\"aud\":\"survey-api\",\"sub\":\"user-123\",\"exp\":2000000000}\n~~~\n\n**Base64URL là encoding, không phải encryption.** Ai cầm token đều có thể đọc header và payload của JWT ký thông thường. Signature bảo vệ tính toàn vẹn/xác thực khi kiểm tra bằng khóa tin cậy; nó không che nội dung.\n\nBase64URL dùng dấu - và _ thay cho + và / và thường bỏ padding =. Chỉ “decode” hai phần đầu chưa kiểm tra tính hợp lệ. Không đặt password, client secret, thông tin thẻ hoặc dữ liệu nhạy cảm vào payload vì tưởng rằng người khác không đọc được.\n\nVí dụ đọc payload **chỉ để học hoặc debug cục bộ** bằng Node.js:\n~~~javascript\nconst part = token.split('.')[1];\nconst untrustedPayload = JSON.parse(\n  Buffer.from(part, 'base64url').toString('utf8')\n);\n// Tuyệt đối chưa dùng untrustedPayload để cấp quyền.\n~~~\n\nJWT cũng có thể được mã hóa dưới dạng JWE; JWE Compact thường có năm phần. Vì vậy phát biểu “mọi JWT đều có ba phần” thiếu điều kiện. Bài này tập trung access token Entra dạng JWT ký.",
+        "key_points": [
+          "Claim là một trường thông tin trong payload.",
+          "JWS Compact thường có 3 phần; JWE Compact thường có 5 phần.",
+          "Đọc được token không đồng nghĩa token hợp lệ."
+        ],
+        "question_ids": [
+          "q-identity01-004",
+          "q-identity01-005",
+          "q-identity01-006"
+        ],
+        "source_urls": [
+          "https://www.rfc-editor.org/rfc/rfc7519.html",
+          "https://www.rfc-editor.org/rfc/rfc8725.html"
+        ]
+      },
+      {
+        "id": "s03-crypto",
+        "order": 3,
+        "title": "Chữ ký hoạt động thế nào? HS256, RS256, JWS và JWE",
+        "type": "theory",
+        "content_md": "Với JWT ký thông thường, dữ liệu được ký là:\n~~~text\nsigningInput = BASE64URL(header) + \".\" + BASE64URL(payload)\n~~~\nNếu đổi role từ User thành Admin, signingInput thay đổi; chữ ký cũ không còn xác thực được. Attacker có thể tạo payload mới nhưng không tạo được chữ ký hợp lệ nếu không có khóa cần thiết.\n\n| Cách | Bên phát hành | Bên kiểm tra | Điểm cần nhớ |\n|---|---|---|---|\n| HS256 / HMAC-SHA256 | Có shared secret | Cũng có cùng secret | HMAC là MAC đối xứng; bên verify có secret cũng có khả năng tạo MAC |\n| RS256 / RSA + SHA-256 | Giữ private key | Dùng public key | API không cần private key của issuer |\n| JWE | Mã hóa nội dung cho bên nhận | Bên nhận cần khóa giải mã phù hợp | Khác mục tiêu với chữ ký JWS |\n\nVới Entra, BE lấy public signing keys từ nguồn metadata/JWKS được cấu hình tin cậy. BE không cần client secret chỉ để xác thực chữ ký. Public key được công khai không làm mất an toàn vì nó không dùng để tạo chữ ký RSA.\n\n**Chữ ký JWT khác với TLS:** JWT giúp người nhận kiểm tra dữ liệu token và nguồn phát hành; HTTPS bảo vệ kênh truyền. JWT ký vẫn cần HTTPS để tránh bị đánh cắp Bearer token.\n\nCấu hình algorithm allowlist theo hợp đồng issuer, ví dụ RS256 cho ví dụ Entra trong bài. Không cho token tự quyết định mọi thuật toán được chấp nhận. Không chấp nhận alg none cho authentication API này; không dùng RSA public key như HMAC secret.\n\nKhông tự viết cryptography cho production. Ví dụ minh họa không thay thế thư viện được duy trì.",
+        "key_points": [
+          "Signature/MAC bảo vệ toàn vẹn, không mặc nhiên bảo mật nội dung.",
+          "RS256: Entra giữ private key, API dùng public key.",
+          "JWT không thay thế HTTPS; Bearer token bị lộ có thể bị tái sử dụng."
+        ],
+        "question_ids": [
+          "q-identity01-007",
+          "q-identity01-008",
+          "q-identity01-009"
+        ],
+        "source_urls": [
+          "https://www.rfc-editor.org/rfc/rfc8725.html",
+          "https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens"
+        ]
+      },
+      {
+        "id": "s04-registered-claims",
+        "order": 4,
+        "title": "Các claim JWT nền tảng và cách đọc thời gian",
+        "type": "theory",
+        "content_md": "Các registered claim của JWT là tên được chuẩn hóa. Chuẩn JWT tổng quát không yêu cầu mọi token phải có tất cả claim; profile bảo mật của ứng dụng quyết định claim bắt buộc. API có thể và nên từ chối token thiếu claim mà hợp đồng xác thực yêu cầu.\n\n| Claim | Ý nghĩa | Ví dụ sử dụng |\n|---|---|---|\n| iss | Issuer, bên phát hành | Chỉ tin issuer đã cấu hình |\n| aud | Audience, bên nhận xử lý token | Survey API phải thấy audience của chính mình |\n| sub | Subject, chủ thể được nói tới | User hoặc chủ thể khác tùy token |\n| exp | Thời điểm hết hạn | Sau thời điểm này không chấp nhận token |\n| nbf | Not Before | Trước thời điểm này chưa được dùng token |\n| iat | Issued At | Thời điểm phát hành, không tự nó là bằng chứng token còn hạn |\n| jti | Token ID | Có thể phục vụ theo dõi/revocation nếu hệ thống triển khai |\n\nThời gian dùng **NumericDate**, thông thường là số giây từ Unix epoch, không phải milliseconds. JavaScript Date.now() trả milliseconds:\n~~~javascript\nconst nowSeconds = Math.floor(Date.now() / 1000);\n~~~\n\nVerifier thường cho clock tolerance nhỏ, ví dụ 30–60 giây theo hệ thống, để xử lý clock skew. Đây không phải cách kéo dài tùy ý thời hạn token. Đồng bộ thời gian máy chủ và để thư viện kiểm tra exp/nbf.\n\nVí dụ iat=T, nbf=T, exp=T+900 nghĩa là thời hạn minh họa 15 phút. Đừng hardcode “mọi token Azure có hạn 1 giờ”: đọc exp của token sau khi xác thực; policy và tính năng có thể thay đổi thời hạn.\n\njti không tự làm token dùng một lần. Muốn phát hiện replay phải có cơ chế ghi nhận và kiểm tra thích hợp.",
+        "key_points": [
+          "NumericDate dùng giây, khác Date.now() dùng milliseconds.",
+          "exp và nbf là hai giới hạn khác nhau.",
+          "Claim tiêu chuẩn là hợp đồng dữ liệu; ứng dụng vẫn phải cấu hình validation."
+        ],
+        "question_ids": [
+          "q-identity01-010",
+          "q-identity01-011",
+          "q-identity01-012"
+        ],
+        "source_urls": [
+          "https://www.rfc-editor.org/rfc/rfc7519.html"
+        ]
+      },
+      {
+        "id": "s05-issuer-audience",
+        "order": 5,
+        "title": "Issuer, audience, subject và client: phân biệt bốn vai trò",
+        "type": "theory",
+        "content_md": "Hãy hỏi bốn câu:\n- **iss:** ai phát hành?\n- **aud:** token dành cho hệ thống nào xử lý?\n- **sub/oid:** token đại diện cho chủ thể nào?\n- **azp (Entra v2):** client nào đã xin token?\n\nVí dụ hệ thống có Auth Service, Survey API và Payment API. Auth Service cấp token với iss=https://auth.example.com và aud=survey-api. Payment API phải từ chối dù chữ ký đúng, vì token không dành cho nó.\n\nTrong Entra v2:\n~~~json\n{\n  \"iss\":\"https://login.microsoftonline.com/<TENANT_ID>/v2.0\",\n  \"aud\":\"<API_CLIENT_ID>\",\n  \"azp\":\"<SPA_CLIENT_ID>\",\n  \"tid\":\"<TENANT_ID>\",\n  \"oid\":\"<USER_OBJECT_ID>\"\n}\n~~~\nFE là bên xin và chuyển token, không phải issuer của access token đó. Audience của access token là API đích. Audience của ID token lại là client đăng nhập. Đừng đánh đồng hai loại token.\n\nCùng tenant có thể phát hành token cho Graph và cho API của bạn. Hai token có thể cùng issuer nhưng khác audience. Bảo vệ bằng “đúng tenant” thôi không ngăn sử dụng nhầm resource token.\n\niss là định danh; đọc được chuỗi issuer chưa chứng minh ai đã ký. Verifier phải kiểm tra chữ ký bằng nguồn khóa tin cậy và issuer đúng cấu hình. Không lấy một URL issuer bất kỳ do attacker điền vào token rồi tự tin tải khóa từ đó.\n\nTrong JWT tổng quát, aud có thể là chuỗi hoặc mảng chuỗi. Với access token Entra v2 dành cho API riêng, aud là API client ID dạng GUID. Với v1 cần đối chiếu audience đã thống nhất, có thể là App ID URI.",
+        "key_points": [
+          "Issuer xác định bên phát hành; audience xác định bên nhận.",
+          "azp không thay thế aud; đúng FE client không chứng minh token dành cho API.",
+          "Tên miền email không phải issuer của token."
+        ],
+        "question_ids": [
+          "q-identity01-013",
+          "q-identity01-014",
+          "q-identity01-015"
+        ],
+        "source_urls": [
+          "https://www.rfc-editor.org/rfc/rfc7519.html",
+          "https://learn.microsoft.com/en-us/entra/identity-platform/access-token-claims-reference",
+          "https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation"
+        ]
+      },
+      {
+        "id": "s06-token-types",
+        "order": 6,
+        "title": "Access token, ID token, refresh token và authorization code",
+        "type": "theory",
+        "content_md": "JWT là **định dạng**, còn access token/ID token/refresh token là **vai trò**. Access token của hệ thống khác có thể opaque, không phải JWT. Không được suy ra “có ba phần” là dùng làm API access token được.\n\n| Giá trị | Ai sử dụng? | Mục đích | Không dùng để |\n|---|---|---|---|\n| Authorization code | Client đổi với token endpoint | Hoàn tất code flow, ngắn hạn và dùng một lần | Gọi API nghiệp vụ |\n| ID token | Client đăng nhập | Nhận kết quả xác thực theo OIDC | Thay access token để gọi resource API |\n| Access token | Resource API | Đánh giá quyền truy cập resource | Tự suy ra quyền trên mọi API khác |\n| Refresh token | Client và authorization server | Xin token mới | Gửi xuống Survey API như Bearer token |\n\nMột phản hồi token có thể chứa id_token, access_token, refresh_token, token_type, scope, expires_in; tùy request và policy. User profile nằm trong claims được cấp không có nghĩa toàn bộ profile/dữ liệu DB đều được đồng bộ vào token.\n\nRefresh token thường opaque đối với client. Với MSAL Browser, để thư viện quản lý token cache và việc renewal thay vì FE tự tách refresh token ra để vận hành như hệ thống JWT riêng.\n\nKhi API của bạn nhận token, nó cần xác thực loại sử dụng bằng issuer/audience, scope và contract của API, không chỉ kiểm tra token “có JWT shape” hay typ=JWT. ID token và access token đều có thể là JWT ký nhưng không dùng thay nhau.",
+        "key_points": [
+          "Định dạng JWT và mục đích token là hai khái niệm khác nhau.",
+          "FE gửi access token đúng API; không gửi ID token hoặc refresh token thay thế.",
+          "Token response có thể có nhiều token với trách nhiệm khác nhau."
+        ],
+        "question_ids": [
+          "q-identity01-016",
+          "q-identity01-017",
+          "q-identity01-018"
+        ],
+        "source_urls": [
+          "https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens",
+          "https://openid.net/specs/openid-connect-core-1_0.html",
+          "https://learn.microsoft.com/en-us/entra/msal/javascript/browser/token-lifetimes"
+        ]
+      },
+      {
+        "id": "s07-oauth-oidc",
+        "order": 7,
+        "title": "OAuth 2.0, OpenID Connect và các actor",
+        "type": "theory",
+        "content_md": "OAuth 2.0 là framework ủy quyền truy cập resource. OpenID Connect (OIDC) bổ sung lớp xác thực người dùng trên OAuth 2.0, trong đó có ID token. Việc một nút ghi “Login with Microsoft” thường liên quan OIDC, không phải JWT tự nó thực hiện đăng nhập.\n\n| Actor | Ví dụ |\n|---|---|\n| Resource owner / user | Nhân viên công ty |\n| Client | FE SPA dùng MSAL |\n| Authorization server / OpenID Provider | Entra ID |\n| Resource server | Survey API |\n| User agent | Browser vận chuyển các bước redirect |\n\n**Public client** như SPA không giữ được shared secret vì mã và cấu hình chạy trên thiết bị user. **Confidential client** phía server có thể giữ credentials theo cơ chế bảo mật phù hợp.\n\nCác grant/scenario cần biết:\n- Authorization Code + PKCE: lựa chọn cho SPA hiện đại.\n- Authorization Code cho web server: server xử lý callback và redeem code; PKCE vẫn có ích.\n- Client Credentials: app/service gọi API bằng identity của ứng dụng, không có user đang đăng nhập.\n- On-Behalf-Of (OBO): API dùng user assertion để lấy token cho downstream API.\n- Implicit flow: không dùng cho thiết kế mới này.\n- Resource Owner Password Credentials: không dùng để FE/BE thu mật khẩu Microsoft; OAuth Security BCP yêu cầu không sử dụng grant này.\n\nOAuth không bắt buộc access token có định dạng JWT. OIDC không tự cấp quyền nghiệp vụ admin của app.",
+        "key_points": [
+          "SPA là public client; không có client secret bí mật trong bundle.",
+          "OIDC dùng cho xác thực, OAuth cho delegated access.",
+          "Client credentials là app-only, không đại diện một user tương tác."
+        ],
+        "question_ids": [
+          "q-identity01-019",
+          "q-identity01-020",
+          "q-identity01-021"
+        ],
+        "source_urls": [
+          "https://www.rfc-editor.org/rfc/rfc9700.html",
+          "https://openid.net/specs/openid-connect-core-1_0.html"
+        ]
+      },
+      {
+        "id": "s08-callbacks",
+        "order": 8,
+        "title": "Callback URL: browser redirect khác server gọi server",
+        "type": "walkthrough",
+        "content_md": "Callback/redirect URI là nơi client nhận authorization response. Nó thuộc FE hay BE tùy bên quản lý giao dịch đăng nhập.\n\n| Mô hình | Nơi khởi tạo và giữ giao dịch | Callback | Bên redeem code |\n|---|---|---|---|\n| SPA + MSAL | Browser/MSAL | FE, đăng ký platform SPA | MSAL trên browser |\n| Web server/BFF | BE | BE, đăng ký platform Web | BE |\n| B2C federated với Entra | Có hai quan hệ đăng nhập | App callback và B2C federation callback khác nhau | Từng client tương ứng |\n\nỞ response_mode=query, sau khi login thành công, authorization server trả redirect:\n~~~http\nHTTP/1.1 302 Found\nLocation: https://app.example.com/auth/callback?code=<code>&state=<state>\n~~~\nBrowser đọc Location và tạo request mới đến callback. Đây không phải webhook từ Microsoft gọi server bạn. Với form_post, browser POST dữ liệu thay vì đưa vào query.\n\nTrong luồng BE quản lý, request /auth/login kết thúc bằng redirect; nó không đứng chờ người dùng nhập mật khẩu vài phút. Callback là request riêng. Code được gửi tới token endpoint bằng một request HTTPS khác để nhận token.\n\nURI phải khớp cấu hình đăng ký. Chốt đầy đủ scheme, hostname, port và path; không chỉ ghi “dev, QA, production”. Với SPA trong bài, callback thuộc FE; BE nhận Bearer token ở API và không cần OAuth callback.\n\nTrang đích sau login như /dashboard khác callback xử lý giao thức. Tránh returnUrl tùy ý gây open redirect; chỉ cho phép đích đã kiểm soát.\n\n**Sơ đồ minh họa**\n\n~~~mermaid\nsequenceDiagram\n    participant U as Browser\n    participant B as Backend\n    participant E as Entra ID\n    U->>B: GET auth/login\n    B->>B: Lưu giao dịch, state, nonce và PKCE\n    B-->>U: Redirect tới authorize\n    U->>E: Authorization request\n    E-->>U: Redirect về BE callback\n    U->>B: Callback chứa code và state\n    B->>B: Đối chiếu giao dịch\n    B->>E: Redeem code với credentials và verifier\n    E-->>B: Token response\n    B->>B: Xác thực kết quả và tạo session\n    B-->>U: Cookie và redirect về FE\n~~~",
+        "key_points": [
+          "Redirect được browser thực hiện; callback không phải webhook.",
+          "Không trộn SPA callback với BE callback nếu không thiết kế giao dịch tương ứng.",
+          "Callback đăng nhập và trang đích sau đăng nhập là hai vai trò."
+        ],
+        "question_ids": [
+          "q-identity01-022",
+          "q-identity01-023",
+          "q-identity01-024"
+        ],
+        "source_urls": [
+          "https://www.rfc-editor.org/rfc/rfc9700.html",
+          "https://learn.microsoft.com/en-us/entra/msal/javascript/browser/initialization",
+          "https://learn.microsoft.com/en-us/azure/active-directory-b2c/identity-provider-azure-ad-single-tenant"
+        ],
+        "diagram_ref": "backend-callback"
+      },
+      {
+        "id": "s09-pkce-state-nonce",
+        "order": 9,
+        "title": "PKCE, state, nonce: bảo vệ những gì?",
+        "type": "theory",
+        "content_md": "Ba cơ chế thường đi cùng nhau nhưng không đồng nghĩa:\n\n| Cơ chế | Đối chiếu ở đâu? | Mục tiêu chính |\n|---|---|---|\n| state | Authorization response với giao dịch client đã khởi tạo | Correlation, bảo vệ giao dịch đăng nhập và CSRF theo thiết kế |\n| nonce | ID token với giá trị client gửi ban đầu | Gắn ID token với yêu cầu đăng nhập, chống replay/substitution theo OIDC |\n| PKCE | Token endpoint kiểm tra verifier tương ứng challenge | Gắn authorization code với client instance đã khởi tạo |\n\nPKCE S256:\n1. Client tạo code_verifier ngẫu nhiên mật mã, giữ cho lần đăng nhập đó.\n2. Tính code_challenge = BASE64URL(SHA256(code_verifier)).\n3. Gửi challenge và code_challenge_method=S256 tới authorize endpoint.\n4. Sau callback, gửi code cùng code_verifier tới token endpoint.\n5. Server kiểm tra chúng tương ứng trước khi đổi code.\n\nKẻ lấy trộm code nhưng không có verifier sẽ không redeem được nếu giao thức được triển khai đúng. PKCE không biến SPA thành confidential client, không bảo vệ access token đã bị XSS lấy mất và không thay HTTPS.\n\nKhông dùng state/nonce/verifier hằng số hoặc chia sẻ chung cho mọi user. Code verifier theo RFC dài 43–128 ký tự thuộc tập cho phép; để MSAL tạo và quản lý.\n\nKhông áp dụng câu “nonce không khớp” như phép kiểm chung cho mọi access token tại resource API. Nonce thuộc giao dịch OIDC/ID token phía client. API vẫn cần signature, issuer, audience, lifetime và quyền phù hợp.\n\n**Sơ đồ minh họa**\n\n~~~mermaid\nsequenceDiagram\n    participant C as Client instance\n    participant E as Authorization server\n    participant X as Kẻ lấy trộm code\n    C->>C: Tạo verifier và tính S256 challenge\n    C->>E: Authorize với challenge\n    E-->>C: Authorization code\n    X->>E: Code nhưng sai verifier\n    E-->>X: Từ chối redeem\n    C->>E: Code và đúng verifier\n    E->>E: So challenge và các ràng buộc code\n    E-->>C: Tokens cho request hợp lệ\n~~~",
+        "key_points": [
+          "S256 dùng SHA-256 rồi Base64URL, không phải “mã hóa verifier bằng secret”.",
+          "state, nonce, verifier cần gắn đúng giao dịch và user agent.",
+          "MSAL quản lý giao thức; ứng dụng không tự ghép các giá trị ngẫu nhiên rời rạc."
+        ],
+        "question_ids": [
+          "q-identity01-025",
+          "q-identity01-026",
+          "q-identity01-027"
+        ],
+        "source_urls": [
+          "https://www.rfc-editor.org/rfc/rfc7636.html",
+          "https://openid.net/specs/openid-connect-core-1_0.html",
+          "https://www.rfc-editor.org/rfc/rfc9700.html"
+        ],
+        "diagram_ref": "pkce-binding"
+      },
+      {
+        "id": "s10-entra-objects",
+        "order": 10,
+        "title": "Entra ID: tenant, app registration, enterprise app và MSAL",
+        "type": "theory",
+        "content_md": "**Microsoft Entra ID** là nền tảng identity, trước đây gọi Azure AD. Nó không đồng nghĩa toàn bộ Azure cloud. Một API có thể chạy ngoài Azure và vẫn chấp nhận token Entra.\n\n- **Tenant:** directory của tổ chức, có tenant ID; chứa user, group và service principals.\n- **App registration / application object:** mô tả ứng dụng, client ID, redirect URIs, API scopes, app roles, credentials và account types.\n- **Service principal / enterprise application:** instance của app trong một tenant, liên quan access assignment, consent và chính sách.\n- **Client ID:** ID của app, không phải secret; đưa vào FE không có nghĩa lộ mật khẩu.\n- **MSAL:** thư viện xin/cache/renew token; có biến thể Browser, React, Angular, Node, .NET... Dùng MSAL không tự chứng minh app đi qua B2C.\n- **Audience/API registration:** mô tả resource được bảo vệ; thường tách registration SPA và API để trách nhiệm rõ ràng.\n\nMô hình single-tenant chỉ nhận tenant đã thống nhất. Không đổi authority thành common rồi bỏ issuer validation để “hết lỗi”. Multi-tenant cần thiết kế onboarding tenant, authorization và partition dữ liệu.\n\nTài khoản guest có thể tồn tại trong tenant đích với object ID riêng. Đừng lấy email hoặc home tenant suy đoán identity mà resource đang chấp nhận. Token dành cho API và tenant nào phải được xác minh theo hợp đồng.",
+        "key_points": [
+          "Tenant chứa identity; registration mô tả app; service principal là instance trong tenant.",
+          "Client ID là định danh công khai, client secret là credential.",
+          "MSAL hỗ trợ nhiều mô hình, không phải tên một identity provider."
+        ],
+        "question_ids": [
+          "q-identity01-028",
+          "q-identity01-029",
+          "q-identity01-030"
+        ],
+        "source_urls": [
+          "https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation",
+          "https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-configure-app-expose-web-apis"
+        ]
+      },
+      {
+        "id": "s11-b2c",
+        "order": 11,
+        "title": "Entra workforce, Azure AD B2C và local/social/enterprise",
+        "type": "theory",
+        "content_md": "Đuôi email không quyết định loại tài khoản. User dùng email vu@company.example có thể:\n- Đăng ký mật khẩu riêng tại B2C: **local account** của B2C.\n- Đăng nhập qua hệ thống công ty federated vào B2C: **enterprise external identity**.\n- Đăng nhập qua một provider xã hội: **social identity**.\n\n| Trường hợp | Ai cấp token cuối cho app? | Endpoint/issuer phải cấu hình |\n|---|---|---|\n| App trực tiếp dùng Entra workforce | Entra tenant được chọn | Authority Entra theo tenant/token version |\n| App qua B2C rồi federate Entra | B2C | Metadata/issuer theo B2C user flow hoặc custom policy |\n| B2C local login | B2C | Cùng hệ B2C, khác cách user được xác thực |\n\nNếu qua B2C, registration phía tổ chức để federation thường redirect về B2C /oauth2/authresp. Registration phía app/B2C mới chứa callback của app. Không đưa credentials của hai chặng vào nhầm chỗ.\n\nB2C có user directory riêng; tài khoản federated có thể được tạo khi user hoàn thành sign-up/sign-in flow được phép. Không tự sync dữ liệu nghiệp vụ từ DB app. Nếu migrate local password từ hệ cũ, không import trực tiếp password hash làm password B2C; seamless migration cần custom policy/API và các bước migration tương ứng.\n\n**Trạng thái sản phẩm tại thời điểm biên soạn:** Azure AD B2C không còn bán cho khách hàng mới từ 01/05/2025. Dự án mới cần xác minh lựa chọn Microsoft Entra External ID hiện hành. Đây không phải lý do tự chuyển hệ thống B2C đang tồn tại sang workforce.\n\nPhần triển khai chính tiếp theo giả sử Entra workforce trực tiếp. Không sao chép issuer/JWKS của workforce để verify B2C token.",
+        "key_points": [
+          "Email domain không phân loại local/social/enterprise.",
+          "App nhận token B2C thì phải xác thực B2C issuer, không coi đó là token workforce.",
+          "Không đánh đồng user directory identity với database nghiệp vụ."
+        ],
+        "question_ids": [
+          "q-identity01-031",
+          "q-identity01-032",
+          "q-identity01-033"
+        ],
+        "source_urls": [
+          "https://learn.microsoft.com/en-us/azure/active-directory-b2c/add-identity-provider",
+          "https://learn.microsoft.com/en-us/azure/active-directory-b2c/identity-provider-azure-ad-single-tenant",
+          "https://learn.microsoft.com/en-us/azure/active-directory-b2c/user-migration",
+          "https://learn.microsoft.com/en-us/azure/active-directory-b2c/tokens-overview"
+        ]
+      },
+      {
+        "id": "s12-it-registration",
+        "order": 12,
+        "title": "Chuẩn bị với IT: đăng ký SPA và expose API",
+        "type": "practice",
+        "content_md": "Ví dụ minh họa:\n- SPA_CLIENT_ID = 44444444-4444-4444-4444-444444444444\n- API_CLIENT_ID = 22222222-2222-2222-2222-222222222222\n- TENANT_ID = 11111111-1111-1111-1111-111111111111\n\nCác ID hoàn toàn giả định. Hướng dẫn tách hai registration để dễ hiểu; cấu trúc thực tế do tổ chức quyết định, không suy luận hai ID luôn phải khác trong mọi hệ thống.\n\n**SPA registration**\n1. Platform SPA, callback chính xác cho môi trường.\n2. Chọn supported account types phù hợp.\n3. Grant delegated permission của Survey API, consent/preauthorization theo chính sách tổ chức.\n4. Không thêm client secret vào bundle FE.\n\n**API registration**\n1. Expose an API và Application ID URI, ví dụ api://<API_CLIENT_ID>.\n2. Tạo delegated scope access_as_user hoặc scope nghiệp vụ đã thống nhất.\n3. FE request đầy đủ api://<API_CLIENT_ID>/access_as_user.\n4. Token scp thường chứa tên ngắn access_as_user; API so sánh theo từng scope.\n5. Chọn access token version API mong đợi; muốn ví dụ v2 trong bài, cấu hình api.requestedAccessTokenVersion=2 khi phù hợp.\n\nCallback minh họa, thay bằng host thật:\n| Môi trường | Redirect URI SPA |\n|---|---|\n| Local | http://localhost:3000/auth/callback |\n| Dev | https://dev.example.com/auth/callback |\n| QA | https://qa.example.com/auth/callback |\n| Production | https://app.example.com/auth/callback |\n\nHTTP localhost là ngoại lệ phát triển theo quy tắc platform; dùng HTTPS cho môi trường triển khai. Chốt cả path và port. Có thể chọn HTTPS local nếu hạ tầng yêu cầu.\n\nYêu cầu IT bàn giao tenant ID, SPA client ID, API client ID/audience, scope, token version, quyền user test và cấu hình optional claims nếu thực sự cần. Không đòi secret chỉ để BE validate inbound access token.",
+        "key_points": [
+          "Callback thuộc FE khi dùng MSAL SPA.",
+          "Scope được expose ở API rồi cấp permission cho client.",
+          "access_as_user là tên scope do app định nghĩa, không tự có cho mọi API."
+        ],
+        "question_ids": [
+          "q-identity01-034",
+          "q-identity01-035",
+          "q-identity01-036"
+        ],
+        "source_urls": [
+          "https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-configure-app-expose-web-apis",
+          "https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-configure-app-access-web-apis",
+          "https://learn.microsoft.com/en-us/entra/identity-platform/reference-microsoft-graph-app-manifest"
+        ]
+      },
+      {
+        "id": "s13-entra-payload",
+        "order": 13,
+        "title": "Đọc payload Entra v2 và tránh nhầm token v1",
+        "type": "theory",
+        "content_md": "Payload minh họa cho delegated access token dành cho API riêng; thời gian và IDs giả định:\n~~~json\n{\n  \"ver\":\"2.0\",\n  \"iss\":\"https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0\",\n  \"aud\":\"22222222-2222-2222-2222-222222222222\",\n  \"tid\":\"11111111-1111-1111-1111-111111111111\",\n  \"oid\":\"33333333-3333-3333-3333-333333333333\",\n  \"sub\":\"opaque-pairwise-subject\",\n  \"azp\":\"44444444-4444-4444-4444-444444444444\",\n  \"scp\":\"access_as_user\",\n  \"name\":\"Demo User\",\n  \"preferred_username\":\"demo@company.example\",\n  \"iat\":1794902400,\n  \"nbf\":1794902400,\n  \"exp\":1794906000\n}\n~~~\nname và preferred_username ở đây chỉ minh họa khi được phát hành; không cam kết mọi token đều có. roles/groups/email cũng phụ thuộc giá trị và cấu hình.\n\n| Khía cạnh | v2 | v1 |\n|---|---|---|\n| ver | 2.0 | 1.0 |\n| Issuer thường gặp ở public cloud | https://login.microsoftonline.com/<tid>/v2.0 | https://sts.windows.net/<tid>/ |\n| Caller client ID | azp | appid |\n| API audience | API client ID GUID | Đối chiếu cấu hình, có thể GUID hoặc resource URI |\n\nToken endpoint v2 không đảm bảo access token v2: resource API kiểm soát format qua requestedAccessTokenVersion. Đừng tắt issuer validation vì thấy sts.windows.net; trước hết xác định ver và contract mong đợi. Nếu cần chỉ v2, cấu hình resource và từ chối token ngoài contract.\n\nKhông dùng azp làm audience. aud xác định API nhận; azp xác định client xin. Không tìm user bằng spa client ID. Identity user cần tid+oid hoặc định danh tương ứng đã thiết kế.",
+        "key_points": [
+          "Đọc ver trước khi áp dụng giả định issuer/audience/client claim.",
+          "Token dành cho Graph không trở thành API token khi đổi biến audience trong BE.",
+          "Không có “payload Azure luôn cố định” cho mọi loại tài khoản và flow."
+        ],
+        "question_ids": [
+          "q-identity01-037",
+          "q-identity01-038",
+          "q-identity01-039"
+        ],
+        "source_urls": [
+          "https://learn.microsoft.com/en-us/entra/identity-platform/access-token-claims-reference",
+          "https://learn.microsoft.com/en-us/entra/identity-platform/reference-microsoft-graph-app-manifest"
+        ]
+      },
+      {
+        "id": "s14-scopes-roles",
+        "order": 14,
+        "title": "scp, roles, groups và quyền nghiệp vụ khác nhau thế nào?",
+        "type": "theory",
+        "content_md": "**scp** là chuỗi các delegated scopes, phân cách bằng dấu cách. Chỉ kiểm tra scope theo token nguyên vẹn:\n~~~javascript\nconst scopes = new Set(payload.scp.split(/\\s+/).filter(Boolean));\nif (!scopes.has('access_as_user')) {\n  // Từ chối quyền gọi API.\n}\n~~~\nKhông dùng includes trên chuỗi để tránh nhầm read với read.all hoặc bread.\n\n**roles** là mảng app role values khi được cấu hình/cấp. App-only tokens thường dùng application roles thay delegated scp. User tokens cũng có thể có app roles. Vì vậy có roles không tự chứng minh đây là user token hay admin.\n\n**groups** thường chứa group object IDs nếu cấu hình phát hành. Token có giới hạn group claims; khi vượt ngưỡng có overage indicator thay danh sách đầy đủ. Không mặc định “không thấy nhóm trong token = user không thuộc nhóm” nếu hệ thống chọn group authorization.\n\n**Quyền trong DB app** như survey.approve, StoreCode hoặc owner của survey có thể giữ trong app. Scope access_as_user là cửa vào API; permission DB quyết định tác vụ nghiệp vụ.\n\nVí dụ:\n- Token đúng scope, user Viewer: đọc survey được, approve bị 403.\n- Token không có required scope, user nội bộ Admin: vẫn từ chối ở lớp scope.\n- Token app-only không có scp: user API trong bài từ chối; machine API cần policy riêng.\n- User có quyền survey.read nhưng survey thuộc store khác: kiểm tra object-level authorization vẫn có thể từ chối.\n\nKhông dùng wids (directory-wide roles) mặc định làm role Manager của Survey app.",
+        "key_points": [
+          "Delegated scope và business permission không cùng một lớp quyền.",
+          "scp là chuỗi; roles/groups là mảng khi có.",
+          "Đúng role còn cần kiểm tra quyền trên dữ liệu cụ thể."
+        ],
+        "question_ids": [
+          "q-identity01-040",
+          "q-identity01-041",
+          "q-identity01-042"
+        ],
+        "source_urls": [
+          "https://learn.microsoft.com/en-us/entra/identity-platform/access-token-claims-reference",
+          "https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation"
+        ]
+      },
+      {
+        "id": "s15-spa-flow",
+        "order": 15,
+        "title": "Luồng SPA + MSAL → Entra → API: từng request",
+        "type": "walkthrough",
+        "content_md": "1. FE khởi tạo MSAL với tenant authority, SPA client ID, redirect URI.\n2. User chọn login. MSAL khởi tạo code flow + PKCE; browser chuyển tới authorize endpoint.\n3. Entra xử lý user authentication, SSO session và MFA/Conditional Access nếu áp dụng.\n4. Entra chuyển browser về callback FE với authorization response.\n5. MSAL xử lý response, redeem code với verifier tại token endpoint và quản lý cache.\n6. Khi cần gọi Survey API, FE acquireTokenSilent với đúng API scope/account; khi cần tương tác thì dùng cơ chế redirect/popup phù hợp.\n7. FE gọi API với Authorization: Bearer <access-token-for-Survey-API>.\n8. BE xác thực token bằng public keys và chính sách tin cậy, kiểm tra scope.\n9. BE map tid+oid sang user nội bộ, kiểm tra IsActive và permission/dữ liệu.\n10. BE trả dữ liệu; không phát hành JWT thứ hai.\n\n~~~http\nGET /api/surveys\nAuthorization: Bearer <access-token>\n~~~\n\n**Không cần ở BE trong mô hình này:** /auth/login, /auth/callback hoặc /auth/exchange phục vụ OAuth login. **Có thể vẫn cần:** /me để FE lấy role nội bộ, API quản trị user, health checks và nghiệp vụ hiện tại. /me không phải token exchange.\n\nNếu FE chỉ login Microsoft với scopes mặc định mà chưa request API scope, việc “đã có token” chưa đủ. Dùng kết quả token acquisition cho đúng resource. Không gửi token Graph User.Read xuống Survey API.\n\nBrowser thấy token vì đây là SPA token-based model. Nếu yêu cầu sản phẩm không muốn tokens lộ cho JavaScript, cần thiết kế BFF/cookie riêng, không chỉ đổi một flag ở API.\n\n**Sơ đồ minh họa**\n\n~~~mermaid\nsequenceDiagram\n    participant U as Browser và SPA\n    participant E as Entra ID\n    participant A as Survey API\n    participant D as Database\n    U->>E: Authorize với PKCE challenge\n    E-->>U: Callback chứa code và state\n    U->>E: Redeem code và verifier\n    E-->>U: Tokens theo resource được yêu cầu\n    U->>A: Bearer access token cho API\n    A->>A: Verify signature, claims và scope\n    A->>D: Map tid, oid và tải quyền\n    D-->>A: UserId, trạng thái và permission\n    A->>A: Kiểm tra quyền trên survey\n    A-->>U: Dữ liệu hoặc lỗi phù hợp\n~~~",
+        "key_points": [
+          "Login thành công khác với đã có access token đúng resource.",
+          "API nhận trực tiếp Entra token thì không cần exchange sang JWT app.",
+          "FE quản lý MSAL lifecycle; BE quản lý validation và authorization."
+        ],
+        "question_ids": [
+          "q-identity01-043",
+          "q-identity01-044",
+          "q-identity01-045"
+        ],
+        "source_urls": [
+          "https://learn.microsoft.com/en-us/entra/msal/javascript/browser/initialization",
+          "https://learn.microsoft.com/en-us/entra/msal/javascript/browser/resources-and-scopes",
+          "https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens"
+        ],
+        "diagram_ref": "spa-entra-api"
+      },
+      {
+        "id": "s16-backend-config",
+        "order": 16,
+        "title": "Bốn biến cấu hình của BE: không có Authority có thiếu không?",
+        "type": "theory",
+        "content_md": "Với schema BE đang dùng:\n~~~text\nENTRA_TENANT_ID\nENTRA_API_CLIENT_ID\nENTRA_SPA_CLIENT_ID\nENTRA_REQUIRED_SCOPE=access_as_user\n~~~\nĐây là các configuration values; không phải Entra secrets. Có thể lưu qua cơ chế deployment gọi là “Secrets” nhưng bản chất mật mã của client ID/tenant ID vẫn là định danh công khai.\n\n| Biến | Đối chiếu trong token v2 |\n|---|---|\n| ENTRA_TENANT_ID | tid và tenant trong issuer tin cậy |\n| ENTRA_API_CLIENT_ID | aud |\n| ENTRA_SPA_CLIENT_ID | azp, nếu policy chỉ cho FE đó |\n| ENTRA_REQUIRED_SCOPE | một phần tử trong scp |\n\nAuthority có thể dựng từ tenant ID đã validate:\n~~~javascript\nconst authority = 'https://login.microsoftonline.com/' + tenantId + '/v2.0';\nconst metadataUrl = authority + '/.well-known/openid-configuration';\n~~~\nMetadata trả issuer và jwks_uri. Dùng metadata từ cấu hình tin cậy, không lấy issuer tùy ý từ token để fetch.\n\n**Không cần:** client secret, signing private key của Entra, BE callback URI, app JWT signing secret nếu app không còn tự cấp JWT. DB password hiện tại vẫn cần cho DB. Nếu BE gọi Graph bằng OBO/client credentials thì thêm credentials theo thiết kế đó.\n\nNếu schema có optional(), chỉ hợp lý khi chế độ Entra có thể tắt và có kiểm tra điều kiện: bật Entra thì các trường bắt buộc phải có. Scope mặc định phải trùng scope thực tế đã expose; không để default che cấu hình sai.\n\nVí dụ authority này dành cho public cloud, single-tenant, v2. Sovereign clouds, B2C hoặc custom deployment cần authority/metadata phù hợp. Không coi chuỗi minh họa là công thức cho mọi Azure identity.",
+        "key_points": [
+          "Không bắt buộc một biến ENTRA_AUTHORITY nếu được dựng đúng từ tenant tin cậy.",
+          "BE chỉ verify inbound token không cần client secret.",
+          "Không tự bỏ validation khi thiếu cấu hình; lỗi cấu hình nên fail startup."
+        ],
+        "question_ids": [
+          "q-identity01-046",
+          "q-identity01-047",
+          "q-identity01-048"
+        ],
+        "source_urls": [
+          "https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens",
+          "https://learn.microsoft.com/en-us/entra/msidweb/getting-started/quickstart-webapi",
+          "https://learn.microsoft.com/en-us/entra/identity-platform/access-token-claims-reference"
+        ]
+      },
+      {
+        "id": "s17-validation-pipeline",
+        "order": 17,
+        "title": "Verify token: thứ tự tin cậy, JWKS, kid và key rotation",
+        "type": "theory",
+        "content_md": "Header và payload vừa decode đều chưa đáng tin. API phải dùng thư viện để verify, sau đó mới tạo ngữ cảnh quyền.\n\n**Chuỗi kiểm tra**\n1. Đọc Authorization đúng dạng Bearer và giới hạn kích thước hợp lý.\n2. Chỉ chấp nhận thuật toán đã cấu hình; không chấp nhận none cho API này.\n3. Dùng issuer/metadata đã cấu hình từ deployment để lấy JWKS tin cậy.\n4. Chọn public key phù hợp bằng kid và các ràng buộc của thư viện; kiểm tra signature.\n5. Kiểm tra iss, aud, exp, nbf và claim bắt buộc theo contract.\n6. Kiểm tra tid, ver, delegated scope và allowed client nếu policy yêu cầu.\n7. Map user và phân quyền DB.\n\n**kid** chỉ là gợi ý key identifier. Nó không tự chứng minh key được tin. **JWK** là biểu diễn một key bằng JSON; **JWKS** là tập các key. Không nhầm JWKS public endpoint với credential store chứa private keys.\n\nEntra có thể rotate signing key. Dùng thư viện với key discovery/cache và refresh hợp lý; không hardcode một public key vĩnh viễn. Khi gặp kid mới, thư viện có thể tải lại key set theo policy/cooldown. Không để attacker khiến API fetch vô hạn ở mọi request.\n\nVerify JWT thường thực hiện local bằng public key đã cache; không cần gọi token endpoint hay introspection ở mỗi request. Cache không làm mất bước xác thực signature của từng token.\n\nNếu metadata/key service tạm lỗi: không bypass signature. Có thể dùng cached trusted keys còn hiệu lực theo policy; nếu không đủ thì trả lỗi khả dụng phù hợp và điều tra. Không ghi raw token vào log.\n\nSignature hợp lệ không chứng minh token hợp audience; lifetime hợp lệ không chứng minh user có quyền trên survey.\n\n**Sơ đồ minh họa**\n\n~~~mermaid\nsequenceDiagram\n    participant A as API verifier\n    participant C as Trusted key cache\n    participant J as Trusted JWKS endpoint\n    A->>C: Tìm key theo kid và policy\n    alt Có key phù hợp\n        C-->>A: Public key\n    else Chưa có và policy cho refresh\n        C->>J: Tải trusted key set\n        J-->>C: Keys mới hoặc lỗi\n        C-->>A: Key phù hợp hoặc không đủ key\n    end\n    A->>A: Verify signature và claims\n    A->>A: Không đủ trust thì từ chối\n~~~",
+        "key_points": [
+          "Lấy khóa từ nguồn tin cậy, không từ URL attacker gắn trong header.",
+          "Cache key resolver ở cấp ứng dụng để hỗ trợ hiệu năng và rotation.",
+          "Authentication và object-level authorization phải cùng tồn tại."
+        ],
+        "question_ids": [
+          "q-identity01-049",
+          "q-identity01-050",
+          "q-identity01-051"
+        ],
+        "source_urls": [
+          "https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens",
+          "https://www.rfc-editor.org/rfc/rfc8725.html",
+          "https://github.com/panva/jose/blob/main/docs/jwks/remote/functions/createRemoteJWKSet.md"
+        ],
+        "diagram_ref": "key-rotation"
+      },
+      {
+        "id": "s18-jose-verifier",
+        "order": 18,
+        "title": "Ví dụ BE Node.js: verify Entra v2 bằng jose",
+        "type": "practice",
+        "content_md": "Đây là **mẫu học tập JavaScript ESM**, minh họa API single-tenant, chỉ user-delegated token v2, public cloud và FE client đã cho phép. Dùng package jose hiện hành tương thích Node runtime. Không phải middleware hoàn chỉnh; cần gắn error handling, DB mapping và policy vào framework của bạn. Mẫu chưa được chạy end-to-end với tenant thật.\n\nKhởi tạo metadata và JWKS một lần khi boot:\n~~~javascript\nimport { createRemoteJWKSet, jwtVerify } from 'jose';\n\nfunction requireUuid(name) {\n  const value = process.env[name];\n  if (!value || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) {\n    throw new Error('Missing/invalid configuration: ' + name);\n  }\n  return value.toLowerCase();\n}\n\nconst tenantId = requireUuid('ENTRA_TENANT_ID');\nconst apiClientId = requireUuid('ENTRA_API_CLIENT_ID');\nconst spaClientId = requireUuid('ENTRA_SPA_CLIENT_ID');\nconst requiredScope = process.env.ENTRA_REQUIRED_SCOPE;\nif (!requiredScope || !/^[A-Za-z0-9_.:-]+$/.test(requiredScope)) {\n  throw new Error('Missing/invalid ENTRA_REQUIRED_SCOPE');\n}\n\nconst issuer = 'https://login.microsoftonline.com/' + tenantId + '/v2.0';\nconst metadataResponse = await fetch(\n  issuer + '/.well-known/openid-configuration',\n  { signal: AbortSignal.timeout(5000) }\n);\nif (!metadataResponse.ok) throw new Error('OIDC metadata unavailable');\nconst metadata = await metadataResponse.json();\nif (metadata.issuer !== issuer || typeof metadata.jwks_uri !== 'string') {\n  throw new Error('Unexpected OIDC metadata');\n}\nconst jwksUrl = new URL(metadata.jwks_uri);\nif (jwksUrl.protocol !== 'https:' ||\n    jwksUrl.hostname !== 'login.microsoftonline.com') {\n  throw new Error('Unexpected signing-key endpoint');\n}\nconst JWKS = createRemoteJWKSet(jwksUrl);\n\nexport class AccessDenied extends Error {}\nexport async function verifyUserAccessToken(token) {\n  const { payload } = await jwtVerify(token, JWKS, {\n    issuer,\n    audience: apiClientId,\n    algorithms: ['RS256'],\n    requiredClaims: ['exp', 'nbf', 'tid', 'oid', 'ver', 'azp', 'scp'],\n    clockTolerance: 30\n  });\n\n  if (payload.ver !== '2.0' || payload.tid !== tenantId ||\n      typeof payload.oid !== 'string' ||\n      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.oid) ||\n      typeof payload.scp !== 'string') {\n    throw new Error('Unexpected identity/token contract');\n  }\n  if (payload.azp !== spaClientId) {\n    throw new AccessDenied('Caller application not allowed');\n  }\n  const scopes = new Set(payload.scp.split(/\\s+/).filter(Boolean));\n  if (!scopes.has(requiredScope)) {\n    throw new AccessDenied('Required API scope is missing');\n  }\n  return {\n    tenantId: payload.tid,\n    objectId: payload.oid.toLowerCase(),\n    displayName: typeof payload.name === 'string' ? payload.name : undefined,\n    scopes: [...scopes]\n  };\n}\n~~~\n\nAdapter của framework lấy Bearer token, gọi verifier rồi map identity sang user nội bộ. Không nhận tenantId/role từ body FE rồi ghi đè kết quả verifier. Không trả hết claims/raw token ra log.\n\nPhân loại lỗi: lỗi token → 401; token hợp lệ nhưng thiếu scope/client permission → 403; lỗi phụ thuộc metadata/JWKS hoặc cấu hình → lỗi vận hành phù hợp, không mặc định đổ mọi lỗi thành “sai mật khẩu”. Ví dụ class AccessDenied trong service cần được adapter nhận diện và map HTTP status.\n\nAllowlist host/key algorithm trong ví dụ là policy cụ thể, không phải hỗ trợ sẵn mọi cloud/issuer. Giữ một JWKS resolver dùng chung, tránh tạo resolver trong từng request.",
+        "key_points": [
+          "jwtVerify thực hiện signature + claims validation; decodeJwt không thay thế nó.",
+          "Mẫu cố ý chỉ nhận v2 user token và một FE client.",
+          "Chưa có DB/HTTP adapter, token thật hay kiểm thử end-to-end trong mã minh họa."
+        ],
+        "question_ids": [
+          "q-identity01-052",
+          "q-identity01-053",
+          "q-identity01-054"
+        ],
+        "source_urls": [
+          "https://github.com/panva/jose/blob/main/docs/jwt/verify/functions/jwtVerify.md",
+          "https://github.com/panva/jose/blob/main/docs/jwks/remote/functions/createRemoteJWKSet.md",
+          "https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation"
+        ]
+      },
+      {
+        "id": "s19-msal-code",
+        "order": 19,
+        "title": "Ví dụ FE: initialize MSAL, nhận callback và lấy API token",
+        "type": "practice",
+        "content_md": "Mẫu JavaScript chạy **trên browser**, không chạy trực tiếp trong SSR. Thay IDs, callback và API URL bằng giá trị đã đăng ký. Nếu dùng MSAL React/Angular, dùng lifecycle/provider của wrapper thay vì tạo nhiều instance cạnh tranh.\n\n~~~javascript\nimport {\n  PublicClientApplication,\n  InteractionRequiredAuthError\n} from '@azure/msal-browser';\n\nconst apiScope = 'api://<API_CLIENT_ID>/access_as_user';\nconst msal = new PublicClientApplication({\n  auth: {\n    clientId: '<SPA_CLIENT_ID>',\n    authority: 'https://login.microsoftonline.com/<TENANT_ID>',\n    redirectUri: window.location.origin + '/auth/callback'\n  },\n  cache: { cacheLocation: 'sessionStorage' }\n});\n\nawait msal.initialize();\nconst redirectResult = await msal.handleRedirectPromise();\nif (redirectResult?.account) {\n  msal.setActiveAccount(redirectResult.account);\n}\n\n// Chỉ khôi phục tự động khi có đúng một account;\n// nhiều account thì cần UI chọn rõ, không lấy tùy tiện phần tử đầu.\nif (!msal.getActiveAccount()) {\n  const accounts = msal.getAllAccounts();\n  if (accounts.length === 1) msal.setActiveAccount(accounts[0]);\n}\n\nexport async function login() {\n  await msal.loginRedirect({ scopes: [apiScope] });\n}\n\nexport async function loadSurveys() {\n  const account = msal.getActiveAccount();\n  if (!account) {\n    await login();\n    return; // browser đang chuyển đi\n  }\n\n  let result;\n  try {\n    result = await msal.acquireTokenSilent({\n      account,\n      scopes: [apiScope]\n    });\n  } catch (error) {\n    if (error instanceof InteractionRequiredAuthError) {\n      await msal.acquireTokenRedirect({\n        account,\n        scopes: [apiScope]\n      });\n      return;\n    }\n    throw error;\n  }\n\n  const response = await fetch('https://api.example.com/api/surveys', {\n    headers: { Authorization: 'Bearer ' + result.accessToken }\n  });\n  if (!response.ok) throw new Error('API status: ' + response.status);\n  return response.json();\n}\n~~~\n\nGọi loadSurveys sau khi initialization/redirect handling hoàn tất. Route /auth/callback phải được host phục vụ về SPA và thực hiện bootstrap phù hợp. Điều chỉnh navigation theo router/MSAL wrapper; không tạo vòng redirect vô hạn.\n\nKhông lấy result.idToken gửi thay accessToken. Không request User.Read rồi cho rằng token Graph dùng được cho API riêng. Nếu cần cả Graph và Survey API, lấy token riêng theo resource.\n\nsessionStorage ở đây là lựa chọn minh họa, không bảo đảm chống XSS. MSAL cache policy thay đổi theo runtime/version; xác minh tài liệu khi tích hợp. FE không cần và không được chứa client secret.",
+        "key_points": [
+          "initialize và redirect handling phải hoàn thành theo lifecycle thư viện.",
+          "Mỗi request API lấy token đúng resource/scopes/account.",
+          "Ví dụ chưa được chạy với app registration thật; không coi đây là code dự án đã tích hợp."
+        ],
+        "question_ids": [
+          "q-identity01-055",
+          "q-identity01-056",
+          "q-identity01-057"
+        ],
+        "source_urls": [
+          "https://learn.microsoft.com/en-us/entra/msal/javascript/browser/initialization",
+          "https://learn.microsoft.com/en-us/entra/msal/javascript/browser/resources-and-scopes",
+          "https://learn.microsoft.com/en-us/entra/msal/javascript/browser/token-lifetimes"
+        ]
+      },
+      {
+        "id": "s20-account-linking",
+        "order": 20,
+        "title": "User DB cũ chỉ có email: liên kết an toàn bằng tid + oid",
+        "type": "practice",
+        "content_md": "UserId nội bộ đang được SurveyResponses, createdBy và dữ liệu khác tham chiếu. Không thay toàn bộ UserId bằng oid của Entra.\n\nVí dụ trước migration:\n| Id | Email | EntraTenantId | EntraObjectId |\n|---|---|---|---|\n| user-123 | demo@company.example | NULL | NULL |\n\nSau khi liên kết đã xác minh:\n| Id | Email | EntraTenantId | EntraObjectId |\n|---|---|---|---|\n| user-123 | demo@company.example | <tid> | <oid> |\n\n**Vì sao dùng cặp tid+oid?** oid xác định object trong tenant; cùng một người ở tenant khác có thể có object khác. sub cũng có thể là định danh hợp lệ trong phạm vi issuer/application, nhưng là pairwise; không kỳ vọng sub giống nhau giữa mọi app. Với Entra workforce, cặp tid+oid thuận tiện để nhận diện qua các app cùng tenant.\n\n**Quy trình**\n1. Verify token và quyền gọi API.\n2. Tìm identity mapping theo tid+oid.\n3. Có mapping → dùng user nội bộ tương ứng.\n4. Chưa có → vào quy trình linking đã thiết kế, không tự chọn row chỉ vì email giống.\n5. Chứng minh quyền sở hữu tài khoản cũ bằng phiên đăng nhập cũ đã xác thực, invitation/claiming flow hoặc mapping được admin đối soát với directory identity đáng tin.\n6. Ghi mapping trong transaction, ràng buộc unique để chống race/link một identity vào nhiều user.\n\nEmail/preferred_username có thể thay đổi, không bảo đảm unique hoặc hiện diện; domain whitelist không chứng minh account ownership. Một lần linking sai có thể cấp quyền Manager của user khác.\n\nNếu một user có nhiều identity, tạo bảng UserIdentities(UserId, Provider, TenantId, ObjectId) và unique trên identity phù hợp. Nếu chỉ một identity, nullable columns trên Users có thể đủ. Không tự ghi đè mapping đã tồn tại; relink cần quy trình có kiểm soát.\n\nMô hình SPA trực tiếp không cần sync toàn bộ user DB vào Entra trước. User phải có identity được phép tại Entra và được app liên kết/authorize.\n\n**Sơ đồ minh họa**\n\n~~~mermaid\nflowchart TD\n    I[\"Identity đã verify\"] --> M{\"Đã có mapping tid và oid?\"}\n    M -->|Có| U[\"Dùng UserId nội bộ\"]\n    M -->|Chưa| C{\"Có bằng chứng liên kết tài khoản cũ?\"}\n    C -->|Chưa| V[\"Xác minh hoặc từ chối theo policy\"]\n    C -->|Có| T[\"Transaction và unique constraint\"]\n    T --> K{\"Mapping có conflict?\"}\n    K -->|Có| V\n    K -->|Không| U\n    U --> A[\"Kiểm tra active và authorization\"]\n~~~",
+        "key_points": [
+          "Giữ UserId nội bộ để giữ quan hệ dữ liệu.",
+          "Không dùng email làm khóa authorization lâu dài hoặc chứng minh linking duy nhất.",
+          "Unique constraint và transaction ngăn hai request linking cạnh tranh."
+        ],
+        "question_ids": [
+          "q-identity01-058",
+          "q-identity01-059",
+          "q-identity01-060"
+        ],
+        "source_urls": [
+          "https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation",
+          "https://learn.microsoft.com/en-us/entra/identity-platform/access-token-claims-reference"
+        ],
+        "diagram_ref": "account-linking"
+      },
+      {
+        "id": "s21-current-user",
+        "order": 21,
+        "title": "CurrentUser, quyền DB và giới hạn dữ liệu theo StoreCode",
+        "type": "theory",
+        "content_md": "Sau authentication, BE có external identity hợp lệ. App vẫn cần **user nội bộ** và quyền nghiệp vụ.\n\nVí dụ ngữ cảnh server-side:\n~~~json\n{\n  \"userId\":\"user-123\",\n  \"externalIdentity\":{\"tenantId\":\"<tid>\",\"objectId\":\"<oid>\"},\n  \"isActive\":true,\n  \"permissions\":[\"survey.read\",\"survey.approve\"],\n  \"allowedStoreCodes\":[\"UK001\"]\n}\n~~~\n\nNgữ cảnh này do BE tạo từ token đã verify và DB. Không sửa JWT Entra; cũng không nhận object trên từ FE như nguồn tin cậy. Có thể gắn vào request context/CurrentUser abstraction sau middleware/guard tương ứng framework.\n\nVí dụ approve survey:\n1. Token phải hợp lệ và có delegated scope vào API.\n2. User phải tồn tại, có mapping và IsActive.\n3. Có permission survey.approve.\n4. Survey thuộc store hoặc phạm vi được user truy cập.\n5. Business state cho phép approve; ghi audit bằng UserId nội bộ.\n\nFrontend có thể gọi /me để lấy quyền và quyết định hiển thị nút. Ẩn nút Approve chỉ giúp UX; BE luôn kiểm tra lại vì client có thể tự gọi HTTP.\n\nCó thể cache user mapping/permissions theo identity với TTL/invalidation phù hợp. Quyền DB thay đổi có thể phản ánh sớm hơn quyền nhúng trong token, nhưng nếu cache thì vẫn có độ trễ. Token hợp lệ không bắt buộc API cho user bị khóa truy cập.\n\nKhông kết hợp vô điều kiện hai nguồn role bằng phép hợp (token role OR DB role) nếu chưa thiết kế chính sách. Điều đó có thể vô tình mở quyền.\n\n**Sơ đồ minh họa**\n\n~~~mermaid\nflowchart TD\n    T[\"Token đã xác thực\"] --> S{\"Có API delegated scope?\"}\n    S -->|Không| N[\"Từ chối\"]\n    S -->|Có| U{\"User nội bộ active?\"}\n    U -->|Không| N\n    U -->|Có| P{\"Có survey.approve?\"}\n    P -->|Không| N\n    P -->|Có| O{\"Survey thuộc phạm vi store?\"}\n    O -->|Không| N\n    O -->|Có| B{\"Business state cho phép?\"}\n    B -->|Không| N\n    B -->|Có| Y[\"Approve và audit UserId nội bộ\"]\n~~~",
+        "key_points": [
+          "Authentication tạo identity; authorization cần user và phạm vi dữ liệu.",
+          "Có thể enrich server-side principal mà không phát hành token mới.",
+          "Permission trên chức năng và authorization trên từng object là hai kiểm tra."
+        ],
+        "question_ids": [
+          "q-identity01-061",
+          "q-identity01-062"
+        ],
+        "source_urls": [
+          "https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation"
+        ],
+        "diagram_ref": "permission-layers"
+      },
+      {
+        "id": "s22-lifecycle",
+        "order": 22,
+        "title": "Expiry, refresh, logout, khóa user và token revocation",
+        "type": "theory",
+        "content_md": "Access token có hạn; FE nên gọi acquireTokenSilent cho đúng resource trước khi gọi API để MSAL dùng cache hoặc renew theo điều kiện. Khi cần interaction, xử lý lỗi tương ứng; không viết vòng retry login vô hạn.\n\n**Refresh token** dùng với authorization server, không với Survey API. Với SPA, các giới hạn refresh token khác web server; tài liệu MSAL mô tả thường là cửa sổ khoảng 24 giờ và không trượt theo mỗi lần refresh. Policy/SSO/browser restrictions có thể làm cần tương tác sớm. Không thiết kế dựa trên một số giờ cố định; xử lý thất bại renewal và yêu cầu tương tác.\n\n**Logout** có nhiều lớp:\n- Xóa trạng thái/cache của app/client.\n- Kết thúc session đăng nhập tại identity provider theo flow hỗ trợ.\n- Nếu app có session/cookie riêng, hủy session đó.\n- Token đã phát hành không nhất thiết bị vô hiệu ngay khi xóa token khỏi một browser.\n\nAPI verify JWT offline thường không biết mọi thay đổi directory tức thời. Entra có các chính sách/khả năng như Continuous Access Evaluation trong những điều kiện hỗ trợ, nhưng không được mặc định “mọi JWT custom API đều bị revoke ngay”.\n\nMuốn khóa user app ngay: BE kiểm tra trạng thái user/deny policy trong DB hoặc cache invalidation ở request authorization. Nếu app quản lý token riêng thì có thể dùng token version, session store hoặc denylist, nhưng đó là trạng thái server phải vận hành.\n\nDùng retry hữu hạn: 401 vì token hết hạn có thể trigger token renewal; 403 thiếu quyền không được tự retry refresh liên tục.\n\n**Sơ đồ minh họa**\n\n~~~mermaid\nflowchart TD\n    A[\"Cần gọi API\"] --> S[\"MSAL acquireTokenSilent\"]\n    S --> R{\"Lấy được token?\"}\n    R -->|Có| C[\"Gọi API đúng resource\"]\n    R -->|Cần tương tác| I[\"MSAL interactive fallback\"]\n    I --> S\n    R -->|Lỗi khác| E[\"Báo lỗi và xử lý hữu hạn\"]\n    C --> H{\"Kết quả API\"}\n    H -->|Thành công| D[\"Hiển thị dữ liệu\"]\n    H -->|401 phù hợp renewal| E\n    H -->|403| P[\"Hiển thị thiếu quyền, không refresh loop\"]\n~~~",
+        "key_points": [
+          "Token expiry và app logout không cùng một sự kiện.",
+          "JWT không tự cung cấp revocation tức thời cho mọi custom API.",
+          "User bị khóa trong app vẫn phải bị chặn dù token cryptographic còn hợp lệ."
+        ],
+        "question_ids": [
+          "q-identity01-063",
+          "q-identity01-064"
+        ],
+        "source_urls": [
+          "https://learn.microsoft.com/en-us/entra/msal/javascript/browser/token-lifetimes",
+          "https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens"
+        ],
+        "diagram_ref": "token-renewal"
+      },
+      {
+        "id": "s23-browser-security",
+        "order": 23,
+        "title": "Token storage, XSS, CSRF, cookie và CORS",
+        "type": "theory",
+        "content_md": "**Bearer token:** ai cầm token hợp lệ có thể dùng nó theo các ràng buộc token. HTTPS, logging và browser security đều quan trọng.\n\n| Cơ chế | Điều cần hiểu |\n|---|---|\n| localStorage/sessionStorage | JavaScript cùng origin truy cập được; XSS có thể lấy hoặc sử dụng token |\n| In-memory cache | Giảm persistence nhưng XSS đang chạy vẫn có thể lạm dụng app; reload ảnh hưởng cache |\n| HttpOnly cookie | JS không đọc cookie qua API bình thường; browser tự gửi cookie theo policy |\n| SameSite | Giúp hạn chế một số cross-site cookie requests, không thay toàn bộ thiết kế CSRF |\n| CORS | Browser policy cho phép đọc/gửi một số cross-origin requests, không phải authentication |\n| CSP/sanitization/dependency hygiene | Giảm nguy cơ XSS, không thay token validation |\n\nTrong SPA Bearer model, FE chủ động gắn Authorization header. CORS của BE cần cho phép đúng FE origins và Authorization header; preflight OPTIONS phải được xử lý phù hợp. CORS không ngăn curl hoặc server attacker gọi API nếu họ có token.\n\nCookie model cần kiểm tra CSRF cho request thay đổi dữ liệu; SameSite=None có yêu cầu Secure và các ràng buộc triển khai. Không khẳng định “có HttpOnly là không có XSS”: attacker có thể thao tác qua browser của user dù không đọc được cookie.\n\nKhông đưa token vào URL query của API vì dễ vào history, logs và referrer. Không paste token production vào dịch vụ bên ngoài để debug. Dùng token giả/local tool và che PII trong ảnh chia sẻ. JWT ký không mã hóa payload.",
+        "key_points": [
+          "Chọn storage theo threat model; không có nơi lưu làm XSS vô hại.",
+          "CORS không thay xác thực và không phải firewall cho mọi client.",
+          "Không lưu client secret trong SPA dù đã obfuscate/encrypt bằng key có sẵn trong FE."
+        ],
+        "question_ids": [
+          "q-identity01-065",
+          "q-identity01-066"
+        ],
+        "source_urls": [
+          "https://www.rfc-editor.org/rfc/rfc9700.html",
+          "https://www.rfc-editor.org/rfc/rfc8725.html"
+        ]
+      },
+      {
+        "id": "s24-architecture-options",
+        "order": 24,
+        "title": "Khi nào cần exchange, BE callback, BFF hoặc OBO?",
+        "type": "theory",
+        "content_md": "| Kiến trúc | Token API chính nhận | BE OAuth callback? | Custom JWT exchange? |\n|---|---|---|---|\n| SPA + Entra token trực tiếp | Entra access token cho API | Không | Không |\n| SPA + JWT app riêng | JWT do app cấp sau bước xác thực | Không nhất thiết | Có cơ chế phát hành/exchange theo thiết kế |\n| Web server/BFF | Browser thường dùng session cookie với BFF | Thường có tại server | Không bắt buộc |\n| API A gọi API B thay user | API A nhận token cho A, lấy token cho B qua OBO | Không phải user callback ở mỗi API call | OBO không phải JWT app exchange tùy ý |\n\nNếu app muốn một token nội bộ thống nhất cho nhiều IdP hoặc một contract legacy bắt buộc, có thể cân nhắc JWT app riêng. Khi đó app tự chịu issuer keys, lifetime, refresh, logout/revocation và đồng bộ quyền. Đây không phải bước bắt buộc của MSAL.\n\nNếu BE chỉ verify inbound Entra access token: không cần Entra client secret. Nếu BE tự redeem code như confidential client, dùng credentials theo cơ chế hỗ trợ. Nếu API cần gọi Graph thay user: không forward token có aud=Survey API sang Graph; cần lấy token cho Graph theo OBO và cấu hình confidential credentials/permissions.\n\nBFF dùng session cookie giữa browser và server, giữ downstream tokens phía server; cần CSRF, session management và deployment đúng. Không tự đổi token storage thành HttpOnly rồi giữ nguyên toàn bộ SPA flow và coi đã có BFF.\n\nBước phát JWT app tự thiết kế đôi khi được gọi “exchange” trong dự án. Không tự nhận endpoint đó triển khai chuẩn OAuth Token Exchange RFC 8693 nếu chưa đáp ứng chuẩn.",
+        "key_points": [
+          "Không phát JWT thứ hai nếu không có nhu cầu kiến trúc rõ ràng.",
+          "Audience restriction vẫn áp dụng khi BE gọi downstream API.",
+          "Client credentials và OBO là lý do BE có thể cần credentials; verify inbound token thì không."
+        ],
+        "question_ids": [
+          "q-identity01-067",
+          "q-identity01-068"
+        ],
+        "source_urls": [
+          "https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens",
+          "https://www.rfc-editor.org/rfc/rfc9700.html"
+        ]
+      },
+      {
+        "id": "s25-debugging",
+        "order": 25,
+        "title": "Debug: token đúng chữ ký mà vẫn 401/403, hoặc login không chạy",
+        "type": "practice",
+        "content_md": "Debug theo từng chặng, không sửa bằng cách bỏ checks.\n\n| Hiện tượng | Khả năng | Kiểm tra |\n|---|---|---|\n| Redirect URI mismatch | URL không khớp registration hoặc sai platform | Scheme/host/port/path, SPA vs Web, môi trường |\n| Login thành công nhưng API 401 | Token khác resource, ID token, issuer/version sai, hết hạn | aud/ver/iss/exp và loại token thực sự gửi |\n| Token có User.Read | Có thể FE đang xin Graph scope | Request API scope riêng và token tương ứng |\n| API 403 | Thiếu scope/client authorization, user chưa onboard, thiếu permission | scp, azp và DB policy |\n| kid không tìm thấy | Rotation, sai tenant/metadata hoặc cache/network | Trusted JWKS, cache refresh, không tắt signature |\n| Không có email/name | Optional claims/giá trị directory không có | Không giả định claim bắt buộc; dùng identity ổn định |\n| FE báo CORS | API origin/header/preflight policy | Allowed origin, Authorization header, OPTIONS |\n| Local chạy, QA lỗi | Callback/env variables hoặc token cho resource khác | So cấu hình theo môi trường, không log secret/token |\n| Thời hạn không hợp lệ | Clock skew hoặc milliseconds/seconds | Đồng bộ thời gian, exp/nbf contract |\n| Interaction required | Consent/MFA/session/browser policy | Dùng MSAL interactive fallback phù hợp |\n\n401 thường cho request chưa có credential hợp lệ; 403 cho identity/credential hợp lệ nhưng bị policy từ chối. Network/JWKS dependency outage có thể là 5xx/503 tùy triển khai; không báo sai user.\n\nSafe diagnostic log có thể chứa request correlation ID, loại lỗi, expected issuer/audience và kid khi phù hợp, cùng identity đã hash/redact theo policy. Không log Authorization header hay toàn bộ claims chứa PII.\n\nKhông giải quyết bằng: chấp nhận mọi issuer, bỏ audience, cho alg none, tin payload FE decode hoặc cho mọi user cùng email domain quyền vào dữ liệu cũ.",
+        "key_points": [
+          "Đọc nguyên nhân theo chặng: browser flow, token contract, API policy, DB quyền.",
+          "Token Graph và ID token là hai lỗi đầu tiên cần loại trừ.",
+          "Network failure của dependency khác với user không có quyền."
+        ],
+        "question_ids": [
+          "q-identity01-069",
+          "q-identity01-070"
+        ],
+        "source_urls": [
+          "https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens",
+          "https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation"
+        ]
+      },
+      {
+        "id": "s26-attacks",
+        "order": 26,
+        "title": "Các lỗi bảo mật dễ bị hỏi trong phỏng vấn",
+        "type": "theory",
+        "content_md": "1. **Decode-only authorization:** attacker tự tạo payload role=Admin; không có verify nên vượt quyền.\n2. **Algorithm confusion:** verifier chấp nhận alg ngoài policy hoặc dùng nhầm loại key. Allowlist và dùng thư viện chuẩn.\n3. **Wrong-audience acceptance:** token hợp lệ của Graph được dùng để vào Survey API. Kiểm tra aud.\n4. **Cross-tenant data leak:** cùng email hoặc cùng sub giả định bị gộp giữa tenants. Validate tenant và partition identity/data.\n5. **Email account takeover:** tự auto-link tài khoản admin cũ theo email do nguồn chưa đủ tin cậy phát hành.\n6. **SSRF/key injection:** verifier tin jku/jwk/x5u/iss từ header/payload rồi fetch tùy ý. Khóa nguồn metadata/JWKS phải do cấu hình tin cậy quyết định.\n7. **Token replay:** Bearer token bị lấy cắp và dùng lại trong lifetime. Giảm leak, HTTPS, lifetime/policy phù hợp; jti một mình không ngăn replay.\n8. **Confused deputy/OBO sai:** API forward token của mình cho downstream khác audience.\n9. **IDOR/BOLA:** token/user hợp lệ nhưng truy cập survey của store khác bằng đổi ID. Kiểm tra object-level permission.\n10. **Role source confusion:** directory admin role tự thành app admin, hoặc FE gửi role trong body được tin.\n11. **Long-lived secret exposure:** FE bundle chứa client secret; public client không giữ được bí mật.\n12. **Open redirect/callback mix-up:** returnUrl không kiểm soát hoặc response gắn sai giao dịch.\n\nCác check bổ sung như azp allowlist có ích theo policy nhưng không thay signature/aud/scp/user authorization. SPA client ID là public, vì vậy azp không phải mật khẩu của FE hoặc bằng chứng token chưa từng bị đánh cắp.\n\nJWT không phải chiến lược authorization hoàn chỉnh. “Stateless token” chỉ nói về một phần kiểm tra credential, không có nghĩa ứng dụng không cần DB/cache/session state.",
+        "key_points": [
+          "Trust boundary cần rõ: browser và token chưa verify đều không đáng tin.",
+          "Mọi token hợp lệ vẫn chỉ hợp lệ trong issuer/audience/policy của nó.",
+          "Authentication thành công không loại bỏ BOLA/IDOR."
+        ],
+        "question_ids": [
+          "q-identity01-071",
+          "q-identity01-072"
+        ],
+        "source_urls": [
+          "https://www.rfc-editor.org/rfc/rfc8725.html",
+          "https://www.rfc-editor.org/rfc/rfc9700.html",
+          "https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation"
+        ]
+      },
+      {
+        "id": "s27-deploy",
+        "order": 27,
+        "title": "Checklist triển khai localhost, dev, QA và production",
+        "type": "practice",
+        "content_md": "**Trước khi nhận credentials/config từ IT**\n- Chọn SPA trực tiếp hay server callback; chốt scope và token contract.\n- Chốt URL FE callback và API base URL từng môi trường.\n- Chuẩn bị migrations/mapping user, quyền DB và lỗi onboarding.\n- Chuẩn bị adapter verifier, authorization policy, safe logs.\n\n**Theo môi trường**\n| Hạng mục | Cần xác minh |\n|---|---|\n| Registration | SPA client/API resource đúng môi trường hoặc đúng policy dùng chung |\n| Redirect | Callback đầy đủ và platform đúng |\n| Audience | Token của dev có được phép gọi prod không? Phải quyết định và cấu hình rõ |\n| CORS | FE origins thật, header/methods cần thiết |\n| Scope/consent | Permission đã cấp cho client và user được assignment nếu yêu cầu |\n| Clock/network | Server đồng bộ thời gian, truy cập trusted metadata/JWKS |\n| User data | Test user mapped vào đúng DB/environment, không lấy quyền prod sang QA |\n| Secrets | Không có secret trong FE; credential server khác do secret manager quản lý |\n\nTách registration/resources dev và prod thường giúp cách ly audience và quyền; đây là lựa chọn kiến trúc nên thống nhất với IT, không tùy tiện tạo trùng. Nếu dùng chung resource audience, API không thể dựa vào aud để phân biệt môi trường; cần hiểu rủi ro và policy bổ sung.\n\nAPI sau reverse proxy/Front Door vẫn phải verify token nếu đó là trust boundary đã chọn. Nếu gateway verify rồi truyền identity header, cần bảo đảm request không bypass gateway và header không bị client giả mạo. Không tin X-User-Id từ Internet.\n\nRollout có nhóm pilot, theo dõi 401/403, mapping failures và phương án rollback authentication cũ nếu được cho phép. Không mở rộng trust tạm thời để “cho mọi người vào trước”.",
+        "key_points": [
+          "Chốt topology trước khi IT đăng ký callback.",
+          "Audience isolation giữa môi trường là quyết định cần thiết kế rõ.",
+          "Deploy thành công không chứng minh user mapping/authorization đúng."
+        ],
+        "question_ids": [
+          "q-identity01-073",
+          "q-identity01-074"
+        ],
+        "source_urls": [
+          "https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-configure-app-expose-web-apis",
+          "https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-configure-app-access-web-apis",
+          "https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation"
+        ]
+      },
+      {
+        "id": "s28-test-plan",
+        "order": 28,
+        "title": "Kế hoạch kiểm thử có giá trị cho API Entra",
+        "type": "practice",
+        "content_md": "Kiểm thử theo hai lớp: verifier/policy bằng keys/token giả do test kiểm soát và integration với app registrations/user thật được cấp. Không giả vờ token ký bằng test key là token Entra thật.\n\n| Test | Mong đợi |\n|---|---|\n| Thiếu Authorization | 401 |\n| Payload bị sửa sau ký | Signature reject |\n| Đúng signature test nhưng sai issuer | Reject |\n| Sai audience, ví dụ token Graph | Reject |\n| exp đã qua hoặc nbf chưa đến | Reject theo clock tolerance |\n| Thiếu scope hoặc chỉ có access_as_user_extra | Không qua required scope |\n| App-only token ở user API | Reject user policy |\n| Sai azp khi API giới hạn client | Reject |\n| Đúng tenant/token nhưng user unmapped | Onboarding hoặc deny theo quy tắc, không tự cấp admin |\n| Email trùng hai row | Không auto-link tùy ý |\n| Hai request cùng claim identity | Unique/transaction giữ mapping nhất quán |\n| User bị khóa hoặc thiếu permission DB | 403 theo chính sách |\n| User có permission nhưng sai store | 403/404 theo policy chống lộ tài nguyên |\n| JWKS rotate sang kid mới | Refresh key hợp lệ theo cache policy |\n| Metadata unavailable | Fail closed, xử lý khả dụng rõ |\n| Logout rồi replay token còn hạn | Kiểm tra hành vi thật; không giả định bị revoke ngay |\n\nTest scope theo token nguyên vẹn, không substring. Test version ngoài contract để tránh lẫn v1/v2. Test rằng không log raw access token/secret.\n\nCó thể unit-test business authorization bằng một authenticated identity fixture đã được tầng test cấp, nhưng integration phải chứng minh pipeline thật không bỏ qua validation. Test frontend MSAL callback với localhost và một môi trường triển khai trước production.\n\nMẫu code trong bài là tài liệu học, chưa được chạy với tenant của bạn. Cần xác minh runtime/package, app registration, keys, user assignment và policies khi tích hợp.\n\n**Sơ đồ minh họa**\n\n~~~mermaid\nflowchart TD\n    R[\"Bearer token\"] --> S{\"Signature và claim contract hợp lệ?\"}\n    S -->|Không| U[\"Từ chối authentication\"]\n    S -->|Có| P{\"Tenant, scope, client đúng policy?\"}\n    P -->|Không| F[\"Từ chối truy cập\"]\n    P -->|Có| M[\"Map identity sang user nội bộ\"]\n    M --> B{\"User active và có quyền trên object?\"}\n    B -->|Không| F\n    B -->|Có| O[\"Thực hiện nghiệp vụ\"]\n~~~",
+        "key_points": [
+          "Test negative cases thường phát hiện lỗi trust rõ hơn chỉ test happy path.",
+          "Test fixture không thay integration với Microsoft.",
+          "Kết quả mong đợi cần phân biệt invalid token, thiếu quyền và dependency outage."
+        ],
+        "question_ids": [
+          "q-identity01-075",
+          "q-identity01-076"
+        ],
+        "source_urls": [
+          "https://www.rfc-editor.org/rfc/rfc8725.html",
+          "https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation"
+        ],
+        "diagram_ref": "validation-gates"
+      },
+      {
+        "id": "s29-aspnet",
+        "order": 29,
+        "title": "Áp dụng tương đương trong ASP.NET Core",
+        "type": "practice",
+        "content_md": "Nếu backend là ASP.NET Core, dùng middleware xác thực thay vì tự decode trong từng controller. Microsoft.Identity.Web có cấu hình Web API dành cho Entra.\n\nVí dụ cấu hình API single-tenant:\n~~~json\n{\n  \"AzureAd\": {\n    \"Instance\": \"https://login.microsoftonline.com/\",\n    \"TenantId\": \"<TENANT_ID>\",\n    \"ClientId\": \"<API_CLIENT_ID>\"\n  }\n}\n~~~\nVí dụ khung pipeline:\n~~~csharp\nusing Microsoft.AspNetCore.Authentication.JwtBearer;\nusing Microsoft.Identity.Web;\n\nvar builder = WebApplication.CreateBuilder(args);\nbuilder.Services\n    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)\n    .AddMicrosoftIdentityWebApi(builder.Configuration.GetSection(\"AzureAd\"));\nbuilder.Services.AddAuthorization();\nbuilder.Services.AddControllers();\n\nvar app = builder.Build();\napp.UseHttpsRedirection();\napp.UseAuthentication();\napp.UseAuthorization();\napp.MapControllers();\napp.Run();\n~~~\nController/action được bảo vệ bằng Authorize và policy/scope requirement thích hợp, ví dụ RequiredScope(\"access_as_user\") khi dùng Microsoft.Identity.Web. Authentication middleware không tự biết survey.approve hoặc StoreCode trong DB; viết authorization handlers/service và CurrentUser mapping cho nghiệp vụ đó.\n\nNếu đọc raw claim names tid/oid/scp, kiểm tra claim mapping của token handler/framework và cấu hình phù hợp. Đừng giả định ClaimTypes.NameIdentifier luôn là UserId nội bộ của app; nó có thể ánh xạ một external claim.\n\nMẫu không đòi client secret để validate inbound token. Nếu đồng thời có JWT nội bộ cũ, cấu hình các authentication schemes và policies rõ ràng; không tạo danh sách mọi issuer/key/audience để token loại nào cũng qua mọi endpoint.\n\nĐây là ví dụ API framework thay thế, không bắt buộc chuyển Node/NestJS backend của bạn sang .NET. Kiểm tra package/runtime phù hợp trước khi đưa vào dự án.",
+        "key_points": [
+          "Middleware authentication chạy trước authorization.",
+          "Authorize không tự hiểu permission và dữ liệu theo store của app.",
+          "External subject/name identifier khác UserId nội bộ."
+        ],
+        "question_ids": [
+          "q-identity01-077",
+          "q-identity01-078"
+        ],
+        "source_urls": [
+          "https://learn.microsoft.com/en-us/entra/msidweb/getting-started/quickstart-webapi"
+        ]
+      },
+      {
+        "id": "s30-interview-design",
+        "order": 30,
+        "title": "Cách trình bày kiến trúc trong phỏng vấn và đánh đổi",
+        "type": "theory",
+        "content_md": "Câu trả lời khoảng 60–90 giây:\n\n“Ứng dụng của em dùng SPA với MSAL và Authorization Code Flow kèm PKCE. FE đăng nhập qua Entra, xin access token đúng scope của API và gửi Bearer token. Backend không chỉ decode mà dùng middleware kiểm tra chữ ký từ trusted JWKS, issuer, audience và lifetime; sau đó kiểm tra tenant, scope và client policy. Em map tid+oid sang UserId nội bộ để giữ dữ liệu cũ, rồi áp dụng trạng thái user, permission và phạm vi store trong DB. Vì API dùng trực tiếp Entra token nên không cần endpoint exchange hay JWT thứ hai. Client secret không cần cho bước verify. Em vẫn thiết kế handling token expiry, account linking an toàn, 401/403 và negative tests.”\n\nKhi bị hỏi sâu, nêu các trade-off:\n- Direct Entra token giảm vận hành token issuer nội bộ; app vẫn phụ thuộc token contract và authorization policy.\n- JWT offline validation giảm round trip, nhưng thu hồi tức thời cần cơ chế bổ sung.\n- Quyền DB thay đổi linh hoạt, có chi phí lookup/cache; quyền trong token có thể stale tới khi token đổi.\n- SPA có token trong browser; BFF giảm việc lộ token cho JavaScript nhưng tăng trách nhiệm session/cookie/CSRF.\n- Stable identity giảm phụ thuộc email nhưng linking/migration ban đầu phải có bằng chứng ownership.\n\nĐừng nói “JWT tự bảo mật”, “Azure xác thực rồi BE tin luôn”, “client ID là secret” hoặc “access token nào của cùng tenant cũng dùng được”. Trả lời bằng trust boundary và ví dụ sai audience sẽ thuyết phục hơn liệt kê tên thư viện.",
+        "key_points": [
+          "Nêu rõ lựa chọn và trách nhiệm của FE, IdP, BE, DB.",
+          "Đưa negative case để chứng minh hiểu đúng security boundary.",
+          "Không hứa revocation tức thời hoặc claims luôn có khi hệ thống chưa bảo đảm."
+        ],
+        "question_ids": [
+          "q-identity01-079",
+          "q-identity01-080"
+        ],
+        "source_urls": [
+          "https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation",
+          "https://www.rfc-editor.org/rfc/rfc8725.html"
+        ]
+      }
+    ],
+    "summary_table": {
+      "columns": [
+        "Khái niệm/claim",
+        "Câu hỏi hoặc mục đích",
+        "Giá trị/actor minh họa",
+        "Sai lầm cần tránh"
+      ],
+      "rows": [
+        [
+          "JWT",
+          "Định dạng claims",
+          "JWS Compact ký",
+          "Coi JWT là giao thức login hoặc luôn mã hóa"
+        ],
+        [
+          "iss",
+          "Ai phát hành?",
+          "Entra tenant issuer",
+          "Chỉ so chuỗi mà không verify signature"
+        ],
+        [
+          "aud",
+          "Dành cho hệ thống nào?",
+          "API Client ID trong Entra v2",
+          "Nhận token Graph vào API riêng"
+        ],
+        [
+          "azp",
+          "Client nào xin token?",
+          "SPA Client ID trong Entra v2",
+          "Nhầm azp là audience hoặc secret"
+        ],
+        [
+          "tid + oid",
+          "Principal nào trong directory context?",
+          "Tenant ID và object ID",
+          "Dùng email làm khóa authorization lâu dài"
+        ],
+        [
+          "sub",
+          "Subject theo issuer/application",
+          "Pairwise subject trong Entra",
+          "Kỳ vọng giống nhau qua mọi app"
+        ],
+        [
+          "scp",
+          "Delegated scopes nào được cấp?",
+          "access_as_user",
+          "Kiểm tra substring hoặc coi là Manager"
+        ],
+        [
+          "roles",
+          "App roles khi có",
+          "Survey.Approver",
+          "Coi directory roles/FE body là app permissions"
+        ],
+        [
+          "exp / nbf",
+          "Khi nào token được chấp nhận?",
+          "NumericDate theo giây",
+          "Nhầm milliseconds; hardcode lifetime"
+        ],
+        [
+          "ID token",
+          "Kết quả xác thực cho client",
+          "aud của client login",
+          "Dùng làm API access token"
+        ],
+        [
+          "Access token",
+          "Credential cho resource API",
+          "Bearer token đúng resource",
+          "Chuyển nguyên token sang resource khác"
+        ],
+        [
+          "Refresh token",
+          "Xin token mới",
+          "Client ↔ authorization server",
+          "Gửi refresh token xuống API nghiệp vụ"
+        ],
+        [
+          "PKCE",
+          "Gắn code với client instance",
+          "Verifier/challenge S256",
+          "Dùng hằng số hoặc coi chống mọi XSS"
+        ],
+        [
+          "CurrentUser",
+          "Identity + quyền nội bộ của request",
+          "UserId, IsActive, permissions, stores",
+          "Sửa JWT Entra hoặc tin quyền từ FE"
+        ]
+      ],
+      "footnote": "Payload thực tế phụ thuộc resource, token version, flow, optional claims và policy. Ví dụ tập trung Entra public cloud single-tenant v2 delegated user tokens."
+    },
+    "mnemonics": [
+      {
+        "purpose": "Phân biệt actor và claim",
+        "text": "Ai cấp — cấp cho đâu — ai xin — đại diện ai",
+        "mapping": "iss — aud — azp — tid+oid hoặc subject theo contract"
+      },
+      {
+        "purpose": "Luồng API an toàn",
+        "text": "Xác thực token — nối user — kiểm quyền — xử lý",
+        "mapping": "signature/claims/scope → mapping → active/permission/object → business"
+      },
+      {
+        "purpose": "Các token không dùng thay nhau",
+        "text": "Code đổi, ID nhận diện client login, Access gọi API, Refresh xin mới",
+        "mapping": "authorization code — ID token — access token — refresh token"
+      }
+    ],
+    "diagrams": {
+      "spa-entra-api": {
+        "description": "SPA quản lý login, API nhận trực tiếp Entra access token. Không có JWT app thứ hai.",
+        "format": "mermaid",
+        "code": "sequenceDiagram\n    participant U as Browser và SPA\n    participant E as Entra ID\n    participant A as Survey API\n    participant D as Database\n    U->>E: Authorize với PKCE challenge\n    E-->>U: Callback chứa code và state\n    U->>E: Redeem code và verifier\n    E-->>U: Tokens theo resource được yêu cầu\n    U->>A: Bearer access token cho API\n    A->>A: Verify signature, claims và scope\n    A->>D: Map tid, oid và tải quyền\n    D-->>A: UserId, trạng thái và permission\n    A->>A: Kiểm tra quyền trên survey\n    A-->>U: Dữ liệu hoặc lỗi phù hợp"
+      },
+      "backend-callback": {
+        "description": "Lựa chọn khác: BE khởi tạo và xử lý code flow. Browser thực hiện redirect.",
+        "format": "mermaid",
+        "code": "sequenceDiagram\n    participant U as Browser\n    participant B as Backend\n    participant E as Entra ID\n    U->>B: GET auth/login\n    B->>B: Lưu giao dịch, state, nonce và PKCE\n    B-->>U: Redirect tới authorize\n    U->>E: Authorization request\n    E-->>U: Redirect về BE callback\n    U->>B: Callback chứa code và state\n    B->>B: Đối chiếu giao dịch\n    B->>E: Redeem code với credentials và verifier\n    E-->>B: Token response\n    B->>B: Xác thực kết quả và tạo session\n    B-->>U: Cookie và redirect về FE"
+      },
+      "pkce-binding": {
+        "description": "PKCE S256 gắn authorization code với verifier của giao dịch.",
+        "format": "mermaid",
+        "code": "sequenceDiagram\n    participant C as Client instance\n    participant E as Authorization server\n    participant X as Kẻ lấy trộm code\n    C->>C: Tạo verifier và tính S256 challenge\n    C->>E: Authorize với challenge\n    E-->>C: Authorization code\n    X->>E: Code nhưng sai verifier\n    E-->>X: Từ chối redeem\n    C->>E: Code và đúng verifier\n    E->>E: So challenge và các ràng buộc code\n    E-->>C: Tokens cho request hợp lệ"
+      },
+      "validation-gates": {
+        "description": "Các cổng kiểm tra trước khi nghiệp vụ chạy; không phải thứ tự nội bộ bắt buộc của mọi thư viện.",
+        "format": "mermaid",
+        "code": "flowchart TD\n    R[\"Bearer token\"] --> S{\"Signature và claim contract hợp lệ?\"}\n    S -->|Không| U[\"Từ chối authentication\"]\n    S -->|Có| P{\"Tenant, scope, client đúng policy?\"}\n    P -->|Không| F[\"Từ chối truy cập\"]\n    P -->|Có| M[\"Map identity sang user nội bộ\"]\n    M --> B{\"User active và có quyền trên object?\"}\n    B -->|Không| F\n    B -->|Có| O[\"Thực hiện nghiệp vụ\"]"
+      },
+      "account-linking": {
+        "description": "Mapping legacy user cần bằng chứng trước khi ghi identity mới.",
+        "format": "mermaid",
+        "code": "flowchart TD\n    I[\"Identity đã verify\"] --> M{\"Đã có mapping tid và oid?\"}\n    M -->|Có| U[\"Dùng UserId nội bộ\"]\n    M -->|Chưa| C{\"Có bằng chứng liên kết tài khoản cũ?\"}\n    C -->|Chưa| V[\"Xác minh hoặc từ chối theo policy\"]\n    C -->|Có| T[\"Transaction và unique constraint\"]\n    T --> K{\"Mapping có conflict?\"}\n    K -->|Có| V\n    K -->|Không| U\n    U --> A[\"Kiểm tra active và authorization\"]"
+      },
+      "key-rotation": {
+        "description": "Public-key discovery và cache được kiểm soát; không fetch URL attacker cung cấp.",
+        "format": "mermaid",
+        "code": "sequenceDiagram\n    participant A as API verifier\n    participant C as Trusted key cache\n    participant J as Trusted JWKS endpoint\n    A->>C: Tìm key theo kid và policy\n    alt Có key phù hợp\n        C-->>A: Public key\n    else Chưa có và policy cho refresh\n        C->>J: Tải trusted key set\n        J-->>C: Keys mới hoặc lỗi\n        C-->>A: Key phù hợp hoặc không đủ key\n    end\n    A->>A: Verify signature và claims\n    A->>A: Không đủ trust thì từ chối"
+      },
+      "permission-layers": {
+        "description": "Scope resource, quyền chức năng và quyền object đều được kiểm tra.",
+        "format": "mermaid",
+        "code": "flowchart TD\n    T[\"Token đã xác thực\"] --> S{\"Có API delegated scope?\"}\n    S -->|Không| N[\"Từ chối\"]\n    S -->|Có| U{\"User nội bộ active?\"}\n    U -->|Không| N\n    U -->|Có| P{\"Có survey.approve?\"}\n    P -->|Không| N\n    P -->|Có| O{\"Survey thuộc phạm vi store?\"}\n    O -->|Không| N\n    O -->|Có| B{\"Business state cho phép?\"}\n    B -->|Không| N\n    B -->|Có| Y[\"Approve và audit UserId nội bộ\"]"
+      },
+      "token-renewal": {
+        "description": "MSAL acquisition/renewal và interactive fallback; 403 không tạo refresh loop.",
+        "format": "mermaid",
+        "code": "flowchart TD\n    A[\"Cần gọi API\"] --> S[\"MSAL acquireTokenSilent\"]\n    S --> R{\"Lấy được token?\"}\n    R -->|Có| C[\"Gọi API đúng resource\"]\n    R -->|Cần tương tác| I[\"MSAL interactive fallback\"]\n    I --> S\n    R -->|Lỗi khác| E[\"Báo lỗi và xử lý hữu hạn\"]\n    C --> H{\"Kết quả API\"}\n    H -->|Thành công| D[\"Hiển thị dữ liệu\"]\n    H -->|401 phù hợp renewal| E\n    H -->|403| P[\"Hiển thị thiếu quyền, không refresh loop\"]"
+      }
+    },
+    "questions": [
+      {
+        "id": "q-identity01-001",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "authentication",
+          "authorization"
+        ],
+        "question": "Authentication và authorization khác nhau thế nào?",
+        "answer_short": "Authentication xác định danh tính; authorization kiểm tra danh tính đó được phép làm gì.",
+        "answer_md": "Ví dụ Entra xác thực nhân viên thành công, nhưng Survey API vẫn kiểm tra user có permission survey.approve và được phép vào store của survey hay không. Không dùng “đã login” như điều kiện đủ để cấp mọi quyền.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-002",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "easy",
+        "tags": [
+          "trust-boundary",
+          "api"
+        ],
+        "question": "Microsoft đã xác thực user rồi, vì sao BE vẫn phải xác thực token?",
+        "answer_short": "BE phải xác minh credential của request hiện tại thực sự do nguồn tin cậy cấp và dành cho API.",
+        "answer_md": "FE là môi trường không tin cậy; attacker có thể tự gửi HTTP request. Backend cần kiểm tra signature, issuer, audience, lifetime và policy quyền thay vì tin thông báo “login success” hoặc profile do FE gửi.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-003",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "easy",
+        "tags": [
+          "terminology"
+        ],
+        "question": "JWT, OAuth, OIDC, MSAL và Entra có phải cùng một thứ?",
+        "answer_short": "Không: JWT là format, OAuth là framework ủy quyền, OIDC thêm xác thực, MSAL là thư viện, Entra là identity platform.",
+        "answer_md": "Các thành phần có thể phối hợp trong một flow nhưng không thay thế nhau. Một access token OAuth có thể opaque; dùng MSAL cũng không đồng nghĩa đang dùng B2C hoặc FE là nơi xử lý callback.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-004",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "jwt",
+          "encoding"
+        ],
+        "question": "JWT ký có mã hóa payload không?",
+        "answer_short": "Không. Base64URL không che nội dung; chữ ký bảo vệ toàn vẹn và nguồn phát hành khi verify đúng.",
+        "answer_md": "Người cầm JWS Compact có thể đọc payload. Không bỏ password, client secret hoặc dữ liệu nhạy cảm vào đó. Muốn confidentiality của nội dung cần thiết kế mã hóa thích hợp như JWE, đồng thời vẫn dùng HTTPS.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-005",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "easy",
+        "tags": [
+          "signature",
+          "tampering"
+        ],
+        "question": "Có thể sửa role trong payload sau khi decode JWT không?",
+        "answer_short": "Có thể sửa chuỗi dữ liệu, nhưng chữ ký cũ sẽ không còn hợp lệ.",
+        "answer_md": "Chữ ký/MAC gắn với encoded header và payload. Backend verify đúng sẽ từ chối token bị sửa. Nếu ứng dụng chỉ decode rồi dùng role thì attacker có thể vượt quyền mà không cần phá thuật toán.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-006",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "medium",
+        "tags": [
+          "jws",
+          "jwe"
+        ],
+        "question": "Mọi JWT đều có đúng ba phần phải không?",
+        "answer_short": "Không. JWT ký dạng JWS Compact thường có ba phần; JWE Compact mã hóa thường có năm phần.",
+        "answer_md": "“Ba phần ngăn dấu chấm” là nhận diện format phổ biến, không phải phép xác thực hay định nghĩa đầy đủ mọi JWT. API cần contract loại token và thư viện kiểm tra thích hợp.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-007",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "crypto",
+          "hs256",
+          "rs256"
+        ],
+        "question": "HS256 và RS256 khác nhau thế nào?",
+        "answer_short": "HS256 dùng shared secret cho MAC; RS256 dùng private key ký và public key verify.",
+        "answer_md": "Với HMAC, bên có secret để verify cũng có khả năng tạo MAC. Với RSA, API chỉ giữ public key nên không cần và không thể dùng public key đó để tạo chữ ký như issuer. Lựa chọn thuật toán phụ thuộc trust model, không phải thuật toán nào “mới hơn” tự an toàn hơn.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-008",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "easy",
+        "tags": [
+          "client-secret",
+          "jwks"
+        ],
+        "question": "BE có cần client secret của Entra để kiểm tra chữ ký access token?",
+        "answer_short": "Không, nếu BE chỉ verify inbound token; nó dùng public signing keys tin cậy.",
+        "answer_md": "Client secret là credential của confidential client khi tự xin token, không phải key dùng giải mã mọi access token. API có thể dùng OIDC metadata/JWKS và middleware để kiểm tra chữ ký RSA.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-009",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "tls",
+          "bearer"
+        ],
+        "question": "Đã ký JWT thì có thể bỏ HTTPS không?",
+        "answer_short": "Không, token ký vẫn có thể bị lấy cắp trên kênh truyền và replay.",
+        "answer_md": "Signature chống sửa dữ liệu token nhưng không giấu payload hay ngăn người khác sử dụng Bearer token bị lộ. HTTPS bảo vệ kênh truyền; hai cơ chế có mục tiêu khác nhau.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-010",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "claims",
+          "lifetime"
+        ],
+        "question": "exp, nbf và iat khác nhau thế nào?",
+        "answer_short": "exp là hết hạn, nbf là chưa được dùng trước thời điểm đó, iat là thời điểm phát hành.",
+        "answer_md": "Tất cả thường biểu diễn NumericDate theo giây. iat một mình không chứng minh token còn hạn; verifier cần exp/nbf và clock tolerance hợp lý theo contract.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-011",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "easy",
+        "tags": [
+          "numericdate",
+          "javascript"
+        ],
+        "question": "Date.now() có thể so trực tiếp với exp không?",
+        "answer_short": "Không trực tiếp: Date.now() là milliseconds, exp thường là Unix seconds.",
+        "answer_md": "Dùng Math.floor(Date.now()/1000) nếu cần tính để học; production để thư viện xử lý lifetime. Sai đơn vị làm token dường như hết hạn ngay hoặc sống rất lâu.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-012",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "medium",
+        "tags": [
+          "jti",
+          "replay"
+        ],
+        "question": "Có jti thì JWT tự chống replay chưa?",
+        "answer_short": "Chưa. jti chỉ là token identifier.",
+        "answer_md": "Muốn one-time use hoặc denylist cần server lưu và đối chiếu trạng thái theo token/session. Một Bearer token còn hạn với jti vẫn có thể bị dùng lại nếu không có cơ chế bổ sung.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-013",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "iss",
+          "aud"
+        ],
+        "question": "Issuer và audience là gì?",
+        "answer_short": "Issuer là bên phát hành; audience là bên được dự định tiếp nhận token.",
+        "answer_md": "Survey API chỉ tin token do issuer cho phép cấp và có audience của Survey API. Token cùng issuer dành cho Payment API hoặc Graph vẫn phải bị từ chối. Hai kiểm tra độc lập và phải đi kèm signature/lifetime.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-014",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "medium",
+        "tags": [
+          "aud",
+          "azp"
+        ],
+        "question": "Trong SPA, aud có phải Client ID của FE không?",
+        "answer_short": "Với access token v2 gọi API riêng, aud là API Client ID; azp thể hiện client xin token.",
+        "answer_md": "ID token dành cho client login mới có audience của client đó. Nhầm ID token và access token hoặc nhầm FE client ID với API audience là lỗi cấu hình phổ biến.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-015",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "issuer",
+          "trust"
+        ],
+        "question": "Token có đúng iss rồi có thể tin ngay không?",
+        "answer_short": "Không. Attacker có thể tự ghi cùng chuỗi iss vào token giả.",
+        "answer_md": "Phải xác thực chữ ký bằng nguồn key tin cậy và kiểm tra issuer allowlist, audience cùng các claim/policy khác. Không dùng issuer lấy từ token chưa verify làm URL fetch khóa tùy ý.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-016",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "access-token",
+          "id-token"
+        ],
+        "question": "Access token và ID token khác nhau thế nào?",
+        "answer_short": "ID token là kết quả xác thực cho client; access token dành cho resource API.",
+        "answer_md": "API không chấp nhận ID token chỉ vì nó là JWT có chữ ký Microsoft. Nó cần access token đúng audience và permissions, trong khi client dùng ID token theo OIDC để hiểu kết quả đăng nhập.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-017",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "easy",
+        "tags": [
+          "refresh-token"
+        ],
+        "question": "Refresh token có gửi tới API nghiệp vụ không?",
+        "answer_short": "Không. Refresh token dùng với authorization server để lấy token mới.",
+        "answer_md": "SPA để MSAL quản lý cache/renewal. Survey API nhận access token; nhận refresh token như Bearer token là sai hợp đồng. Refresh token thường opaque và không để app tự decode lấy quyền.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-018",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "authorization-code"
+        ],
+        "question": "Authorization code đã chứng minh user để BE cấp quyền chưa?",
+        "answer_short": "Chưa; client cần redeem code đúng flow và xác thực kết quả.",
+        "answer_md": "Code ngắn hạn và dùng một lần, không phải JWT chứa quyền dùng trực tiếp ở API. Token endpoint kiểm tra code, redirect URI, client authentication khi có, và PKCE verifier nếu flow dùng PKCE.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-019",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "easy",
+        "tags": [
+          "spa",
+          "public-client"
+        ],
+        "question": "SPA có thể giữ client secret bằng cách mã hóa trong bundle không?",
+        "answer_short": "Không. SPA là public client; key giải mã hoặc logic sử dụng secret cũng đến thiết bị user.",
+        "answer_md": "Obfuscation hay biến môi trường build-time không biến dữ liệu trong browser thành bí mật. Dùng Code Flow + PKCE; nếu cần confidential credential thì giữ ở server với kiến trúc thích hợp.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-020",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "oauth",
+          "oidc"
+        ],
+        "question": "OAuth 2.0 có phải giao thức login không?",
+        "answer_short": "OAuth là framework ủy quyền; OIDC bổ sung lớp xác thực và ID token.",
+        "answer_md": "Các sản phẩm thường dùng OAuth/OIDC chung cho nút login, nhưng cần phân biệt để không xem access token bất kỳ là bằng chứng đăng nhập cho mọi client hoặc mọi API.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-021",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "client-credentials",
+          "app-only"
+        ],
+        "question": "Client Credentials có user đang đăng nhập không?",
+        "answer_short": "Không. Nó dùng application identity và application permissions.",
+        "answer_md": "Token app-only có thể có roles và không có delegated scp. API dành riêng cho user không được tự coi service principal cùng tenant là một nhân viên rồi gắn quyền theo oid một cách thiếu phân loại.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-022",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "medium",
+        "tags": [
+          "callback",
+          "redirect"
+        ],
+        "question": "B2C/Entra gọi callback BE trực tiếp từ server phải không?",
+        "answer_short": "Trong authorization redirect thông thường, authorization server điều hướng browser tới callback.",
+        "answer_md": "Browser tạo request mới với code/state hoặc form_post response. Callback không phải webhook server-to-server. Request server-to-server quan trọng tiếp theo là redeem code ở token endpoint.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-023",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "spa",
+          "callback"
+        ],
+        "question": "SPA dùng MSAL trực tiếp thì callback thuộc FE hay BE?",
+        "answer_short": "Callback thuộc SPA/FE theo cấu hình SPA registration.",
+        "answer_md": "MSAL nhận response và đổi code trên browser bằng PKCE. BE chỉ nhận access token khi FE gọi API. Nếu muốn BE callback thì cần thiết kế server-managed login tương ứng thay vì trộn hai flow.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-024",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "redirect-uri",
+          "open-redirect"
+        ],
+        "question": "Callback URL và returnUrl sau login có giống nhau không?",
+        "answer_short": "Callback xử lý kết quả giao thức; return destination là trang ứng dụng sau khi hoàn tất.",
+        "answer_md": "Ví dụ /auth/callback xử lý response rồi điều hướng /dashboard. Callback phải được đăng ký đúng; returnUrl phải được kiểm soát để tránh open redirect, không phải URL tùy ý từ query.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-025",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "pkce"
+        ],
+        "question": "PKCE giải quyết vấn đề gì?",
+        "answer_short": "Nó gắn việc redeem authorization code với client instance nắm code_verifier.",
+        "answer_md": "Client gửi challenge ở authorize request rồi chứng minh verifier tại token endpoint. Kẻ lấy code mà không có verifier không đổi được token khi PKCE được thực hiện đúng. Nó không chống được mọi XSS hay access-token theft.",
+        "follow_ups": [
+          "PKCE có thay HTTPS không? Không; nó không bảo vệ toàn bộ kênh truyền hay token đã phát hành."
+        ]
+      },
+      {
+        "id": "q-identity01-026",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "state",
+          "nonce"
+        ],
+        "question": "state và nonce khác nhau ở đâu?",
+        "answer_short": "state đối chiếu authorization response/giao dịch; nonce đối chiếu ID token với yêu cầu OIDC.",
+        "answer_md": "Để thư viện quản lý correlation và các giá trị ngẫu nhiên theo giao dịch. Nonce không phải claim bắt buộc cần tự so ở mọi access token API; state cũng không phải permission cho user.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-027",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "pkce",
+          "s256"
+        ],
+        "question": "S256 trong PKCE có nghĩa gì?",
+        "answer_short": "code_challenge là Base64URL của SHA-256(code_verifier).",
+        "answer_md": "Đó là phép băm một chiều kết hợp encoding, không phải mã hóa bằng client secret. Verifier phải ngẫu nhiên, giữ cho giao dịch và không đặt hằng số chung.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-028",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "tenant",
+          "registration"
+        ],
+        "question": "Tenant ID và Client ID khác nhau thế nào?",
+        "answer_short": "Tenant ID xác định directory tổ chức; Client ID xác định application registration.",
+        "answer_md": "Một tenant có nhiều apps. Đúng tenant không chứng minh token được cấp cho đúng API hoặc user có quyền vào ứng dụng. Client ID công khai không phải credential bí mật.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-029",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "service-principal",
+          "enterprise-app"
+        ],
+        "question": "App registration và enterprise application khác nhau thế nào?",
+        "answer_short": "Registration mô tả app/application object; enterprise app thể hiện service principal instance trong tenant.",
+        "answer_md": "Consent, assignment và chính sách áp dụng cho instance trong tenant. Khi IT báo “đã tạo app”, vẫn cần xác định registration nào, tenant nào và user/client có được cấp quyền sử dụng không.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-030",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "easy",
+        "tags": [
+          "msal",
+          "b2c"
+        ],
+        "question": "Công ty dùng MSAL có nghĩa là đã dùng Azure B2C không?",
+        "answer_short": "Không. MSAL là thư viện hỗ trợ nhiều Entra/B2C và app scenarios.",
+        "answer_md": "Cần xem authority, policy/user flow và loại tenant. MSAL Browser ở FE gợi ý SPA-managed login; MSAL server không chứng minh callback thuộc FE.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-031",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "easy",
+        "tags": [
+          "b2c",
+          "identity-provider"
+        ],
+        "question": "Email có đuôi công ty thì B2C tự xem là enterprise account?",
+        "answer_short": "Không. Cách user được xác thực quyết định local hay external enterprise/social.",
+        "answer_md": "Cùng email công ty có thể đăng ký password local riêng ở B2C hoặc đăng nhập qua công ty federated. Không dùng domain email để suy ra identity provider hoặc quyền truy cập.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-032",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "federation",
+          "issuer"
+        ],
+        "question": "Qua B2C federate Entra thì API nhận issuer của ai?",
+        "answer_short": "API nhận token cuối do B2C cấp theo flow, nên xác thực B2C issuer/metadata.",
+        "answer_md": "Upstream Entra xác thực người dùng, nhưng không phải vì thế final token dùng workforce issuer. Cần phân biệt callback app với /oauth2/authresp của chặng federation.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-033",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "hard",
+        "tags": [
+          "migration",
+          "password"
+        ],
+        "question": "Có thể import thẳng password hash cũ sang local password B2C không?",
+        "answer_short": "Không theo cách gán hash cũ làm password; cần phương án migration phù hợp.",
+        "answer_md": "Có thể thiết kế password reset đã xác minh hoặc seamless migration dùng custom policy/API xác thực credentials hệ cũ và migration account. Không chuyển nghiệp vụ DB sang directory chỉ để thêm SSO.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-034",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "expose-api",
+          "scope"
+        ],
+        "question": "FE đã có Client ID, vậy đủ gọi API bảo vệ bằng Entra chưa?",
+        "answer_short": "Chưa. Cần API resource/scope, client permission/consent và đúng token acquisition.",
+        "answer_md": "FE phải xin access token cho scope API đã expose. Client ID và callback chỉ cấu hình được một phần đăng nhập; API còn phải kiểm tra audience và scope tương ứng.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-035",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "easy",
+        "tags": [
+          "scope",
+          "configuration"
+        ],
+        "question": "access_as_user có phải quyền Microsoft tự cấp cho mọi API?",
+        "answer_short": "Không. Đó là tên scope do resource API định nghĩa.",
+        "answer_md": "IT có thể đặt tên khác. FE xin full scope URI; token scp thường mang tên scope value. BE phải khớp hợp đồng thật, không dùng default để che cấu hình thiếu.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-036",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "hard",
+        "tags": [
+          "token-version",
+          "manifest"
+        ],
+        "question": "Muốn v2 access token thì chỉ gọi /v2.0/token là đủ?",
+        "answer_short": "Không. Resource API kiểm soát format access token qua requestedAccessTokenVersion.",
+        "answer_md": "Endpoint client gọi không tự quyết định mọi format resource token. Kiểm tra ver thực tế và cấu hình API; không sửa verifier chấp nhận tùy ý issuer chỉ để chữa mismatch.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-037",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "v1",
+          "v2",
+          "claims"
+        ],
+        "question": "Token v1 và v2 khác nhau gì mà API cần quan tâm?",
+        "answer_short": "Issuer/audience contract và claim xác định client khác nhau; v2 dùng azp, v1 dùng appid.",
+        "answer_md": "Ví dụ issuer public-cloud v1 thường là sts.windows.net/<tid>/, v2 là login.microsoftonline.com/<tid>/v2.0. aud v2 là API GUID; v1 cần đối chiếu cấu hình. Chỉ hỗ trợ các version đã thiết kế.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-038",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "medium",
+        "tags": [
+          "preferred-username",
+          "email"
+        ],
+        "question": "preferred_username có chắc là email hợp lệ và ổn định không?",
+        "answer_short": "Không. Nó dùng hiển thị/username hint, có thể thay đổi và không bảo đảm format email.",
+        "answer_md": "Không dùng nó làm unique authorization key hoặc tự chứng minh ownership của tài khoản legacy. Dùng immutable identity đã xác thực và linking có bằng chứng.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-039",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "oid",
+          "mapping"
+        ],
+        "question": "oid có giống UserId nội bộ của app không?",
+        "answer_short": "Không tự động. oid là directory object ID, còn UserId do app quản lý.",
+        "answer_md": "Backend cần mapping external identity sang UserId hiện có để giữ dữ liệu, lịch sử và các foreign keys. Không thay hàng loạt IDs khi chỉ thêm SSO.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-040",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "scope",
+          "authorization"
+        ],
+        "question": "Token có scope access_as_user thì user có được approve survey không?",
+        "answer_short": "Chưa đủ; scope cho delegated API access, business permission còn do app quyết định.",
+        "answer_md": "API cần kiểm tra user active, permission survey.approve và phạm vi store/object. Có thể mô hình hóa quyền trên Entra app roles nhưng phải cấu hình rõ, không suy ra từ scope tên chung.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-041",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "medium",
+        "tags": [
+          "scope",
+          "implementation"
+        ],
+        "question": "Tại sao không dùng scp.includes(\"read\") để kiểm tra scope?",
+        "answer_short": "Vì substring có thể khớp read.all hoặc bread thay vì scope read.",
+        "answer_md": "Tách chuỗi scp theo khoảng trắng, tạo tập và so sánh exact scope value. Scopes của resource khác cũng không tự có hiệu lực với API này.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-042",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "hard",
+        "tags": [
+          "roles",
+          "app-only"
+        ],
+        "question": "roles có phải chỉ xuất hiện trong app-only token?",
+        "answer_short": "Không. User token cũng có thể chứa assigned app roles.",
+        "answer_md": "App-only thường dùng roles thay scp, nhưng không phân loại token chỉ bằng sự có mặt của roles. API user-delegated cần policy riêng; app-only cần application permission/subject authorization riêng.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-043",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "architecture",
+          "exchange"
+        ],
+        "question": "Nếu chấp nhận trực tiếp Entra access token, BE cần /auth/exchange không?",
+        "answer_short": "Không. Các API nghiệp vụ có thể xác thực Bearer token trực tiếp.",
+        "answer_md": "Exchange chỉ cần khi app quyết định phát credential/token riêng hoặc có yêu cầu khác. Có thể vẫn có /me để FE lấy quyền nội bộ; đó không phải OAuth token exchange.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-044",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "msal",
+          "resources"
+        ],
+        "question": "Login thành công nhưng acquireToken cho API chưa chạy thì có gọi API được không?",
+        "answer_short": "Chưa chắc. Cần access token cho đúng resource và scopes.",
+        "answer_md": "ID token hoặc token Graph có thể đã có, nhưng API riêng phải nhận token audience của nó. Dùng MSAL acquireToken cho API scope với đúng account.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-045",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "easy",
+        "tags": [
+          "trust-boundary"
+        ],
+        "question": "FE giải mã token rồi gửi userId và role xuống, BE tin được không?",
+        "answer_short": "Không. BE phải tự xác thực credential và xác định quyền từ nguồn server tin cậy.",
+        "answer_md": "Client có thể sửa JSON body/header tùy ý. Identity sau verify cộng mapping và DB authorization mới là cơ sở để tạo CurrentUser, không phải profile FE tự khai.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-046",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "authority",
+          "configuration"
+        ],
+        "question": "Không có biến ENTRA_AUTHORITY có phải thiếu cấu hình?",
+        "answer_short": "Không nếu BE dựng đúng authority/metadata từ tenant tin cậy và token contract.",
+        "answer_md": "Ví dụ public-cloud v2 dùng login.microsoftonline.com/<tid>/v2.0. B2C/sovereign cloud cần cấu hình tương ứng; không suy authority tùy ý từ iss của token chưa verify.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-047",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "easy",
+        "tags": [
+          "configuration",
+          "secrets"
+        ],
+        "question": "Bốn biến ENTRA_TENANT_ID/API_CLIENT_ID/SPA_CLIENT_ID/REQUIRED_SCOPE có phải secrets?",
+        "answer_short": "Không theo bản chất mật mã; chúng là config identifiers và policy.",
+        "answer_md": "Chúng có thể được lưu qua hạ tầng gọi là Secrets nhưng không thay client secret/private key. API chỉ verify inbound token không cần nhận client secret của SPA.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-048",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "configuration",
+          "fail-closed"
+        ],
+        "question": "Các env field optional() có an toàn khi bật Entra không?",
+        "answer_short": "Chỉ khi có validation điều kiện bắt buộc cấu hình đầy đủ khi bật chế độ Entra.",
+        "answer_md": "Thiếu tenant/audience/scope không được dẫn tới bỏ validation. Nên fail startup với lỗi cấu hình rõ ràng thay vì mở API hoặc trả lỗi mơ hồ theo từng request.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-049",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "kid",
+          "jwks"
+        ],
+        "question": "kid và JWKS dùng để làm gì?",
+        "answer_short": "kid giúp chọn key; JWKS là tập public keys từ nguồn tin cậy để verify chữ ký.",
+        "answer_md": "Không phải cứ tìm được key trùng kid là tin; key source, algorithm và issuer phải đúng. Dùng resolver cache/rotation của thư viện để hỗ trợ key mới.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-050",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "jwks",
+          "performance"
+        ],
+        "question": "API có cần gọi Microsoft ở mỗi request để verify JWT không?",
+        "answer_short": "Thông thường không; signature được verify local với public key đã cache.",
+        "answer_md": "Metadata/JWKS cần fetch lúc khởi tạo, cache stale hoặc rotation theo policy. API vẫn kiểm tra signature/lifetime cho từng token; đây không phải bỏ verify để tiết kiệm request.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-051",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "hard",
+        "tags": [
+          "availability",
+          "fail-closed"
+        ],
+        "question": "Nếu JWKS endpoint lỗi thì có nên decode tạm để cho user dùng không?",
+        "answer_short": "Không. Không đủ trusted keys thì phải fail closed theo thiết kế khả dụng.",
+        "answer_md": "Có thể dùng cache tin cậy theo policy nếu vẫn đủ điều kiện. Dependency outage cần phân loại log/HTTP phù hợp, không bypass signature hay chấp nhận mọi kid.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-052",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "jose",
+          "validation"
+        ],
+        "question": "jwtVerify và decodeJwt khác nhau thế nào?",
+        "answer_short": "decode chỉ đọc dữ liệu; jwtVerify kiểm tra chữ ký và các claim được cấu hình.",
+        "answer_md": "Ngay cả jwtVerify vẫn cần issuer, audience, algorithm/required claims và quyền scope/DB đúng. Gọi verify mà không truyền trust policy phù hợp chưa hoàn tất yêu cầu API.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-053",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "jose",
+          "cache"
+        ],
+        "question": "Tại sao tạo JWKS resolver một lần thay vì trong mỗi request?",
+        "answer_short": "Để tái sử dụng cache, xử lý rotation/cooldown và giảm network overhead.",
+        "answer_md": "Resolver mới ở mỗi request làm mất cache và dễ tăng tải hoặc chịu tác động từ các token kid giả. Vẫn verify từng token bằng resolver dùng chung.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-054",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "policy",
+          "validation"
+        ],
+        "question": "Thư viện verify xong thì có cần tự kiểm tra tenant, client, scope không?",
+        "answer_short": "Cần áp dụng đầy đủ các policy chưa được thư viện cấu hình thực hiện.",
+        "answer_md": "Signature/iss/aud/lifetime là lớp credential. Required delegated scope, allowed client, user active và permission DB vẫn phải kiểm tra. Tránh nghĩ một hàm verify tự biết toàn bộ quyền nghiệp vụ.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-055",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "msal",
+          "lifecycle"
+        ],
+        "question": "Vì sao MSAL Browser cần initialize và handleRedirectPromise?",
+        "answer_short": "Để thư viện sẵn sàng và hoàn tất authorization response trước khi tiếp tục tương tác.",
+        "answer_md": "Bỏ lifecycle hoặc chạy nhiều login đồng thời có thể gây lỗi interaction/callback. Với React/Angular dùng lifecycle của wrapper phù hợp; không nhân đôi xử lý một cách tùy ý.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-056",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "msal",
+          "refresh"
+        ],
+        "question": "acquireTokenSilent có nghĩa là lúc nào cũng không cần login lại?",
+        "answer_short": "Không. Nó có thể dùng cache/renewal nhưng vẫn có trường hợp cần interaction.",
+        "answer_md": "Consent, MFA, session, browser restrictions hoặc expiry có thể gây InteractionRequiredAuthError. Dùng fallback redirect/popup có kiểm soát, không retry im lặng vô hạn.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-057",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "msal",
+          "account-selection"
+        ],
+        "question": "Có nhiều account trong cache thì chọn accounts[0] luôn được không?",
+        "answer_short": "Không nên. Cần chọn active account hoặc yêu cầu user chọn đúng account.",
+        "answer_md": "Chọn tùy tiện có thể xin token cho tenant/user khác với người dùng kỳ vọng. Cần gắn request token vào account đã xác định và UI thể hiện rõ.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-058",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "identity",
+          "migration"
+        ],
+        "question": "Vì sao lưu tid+oid thay vì email?",
+        "answer_short": "tid+oid là định danh ổn định theo directory context; email có thể thay đổi hoặc không unique.",
+        "answer_md": "Mapping được xác minh cho phép giữ UserId nội bộ. Cùng người ở tenant khác có thể có oid khác; sub cũng pairwise theo app nên không mặc định giống qua mọi ứng dụng.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-059",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "hard",
+        "tags": [
+          "account-linking",
+          "takeover"
+        ],
+        "question": "User cũ chỉ có email thì auto-fill oid khi email khớp được không?",
+        "answer_short": "Không chỉ dựa trên email trùng; phải xác minh liên kết trước.",
+        "answer_md": "Dùng phiên legacy đã xác thực, invitation/claiming flow hoặc admin đối soát identity đáng tin. Domain whitelist hay email claim đơn lẻ không chứng minh user sở hữu tài khoản cũ có quyền cao.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-060",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "hard",
+        "tags": [
+          "race-condition",
+          "database"
+        ],
+        "question": "Hai request đầu tiên đồng thời cùng link một identity thì làm gì?",
+        "answer_short": "Dùng transaction và unique constraint trên external identity, xử lý conflict rõ ràng.",
+        "answer_md": "Không chỉ check-then-insert trong RAM vì hai request đều thấy chưa có. Một identity không được gắn vào hai internal users; mapping đã tồn tại cũng không được silently overwrite.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-061",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "current-user",
+          "permissions"
+        ],
+        "question": "Muốn thêm StoreCode/permission vào JWT Entra ở BE thì sửa payload được không?",
+        "answer_short": "Không sửa token đã ký; BE có thể tạo CurrentUser context từ DB mà không đổi JWT.",
+        "answer_md": "JWT Entra giữ nguyên. Server-side enrichment và authorization handlers đọc dữ liệu nội bộ. Nếu thực sự phát JWT mới thì đó là kiến trúc issuer app riêng, khác với direct token model.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-062",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "easy",
+        "tags": [
+          "authorization",
+          "bola"
+        ],
+        "question": "FE đã ẩn nút Approve thì BE có cần kiểm tra quyền nữa không?",
+        "answer_short": "Có. Client có thể gọi endpoint trực tiếp và sửa request.",
+        "answer_md": "Ẩn nút chỉ là UX. BE phải kiểm tra scope, permission survey.approve, phạm vi store/object và business state mỗi lần thực hiện.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-063",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "medium",
+        "tags": [
+          "logout",
+          "revocation"
+        ],
+        "question": "Logout có làm access token đã bị lấy cắp mất hiệu lực ngay không?",
+        "answer_short": "Không mặc định, nhất là API chỉ verify JWT offline.",
+        "answer_md": "Xóa cache ở một browser không xóa token ở nơi attacker. Cần hiểu lifetime và revocation/CAE thực tế; app có thể kiểm tra user/session state để chặn theo chính sách của mình.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-064",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "revocation",
+          "db-permissions"
+        ],
+        "question": "User bị khóa trong DB nhưng token Entra còn hạn thì có cho dùng API?",
+        "answer_short": "Không nếu policy app kiểm tra trạng thái user; token hợp lệ không bắt buộc cấp quyền.",
+        "answer_md": "Check IsActive/deny state trong request authorization và có cache invalidation phù hợp. Nếu chỉ dựa vào quyền nhúng token mà không có kiểm tra khác, thay đổi có thể chưa phản ánh tức thời.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-065",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "easy",
+        "tags": [
+          "cors"
+        ],
+        "question": "CORS có bảo vệ API khỏi attacker gọi bằng curl không?",
+        "answer_short": "Không. CORS là cơ chế browser, không phải authentication cho mọi client.",
+        "answer_md": "Server attacker/curl không chịu cùng enforcement như browser. API vẫn phải validate Bearer token và quyền; preflight failure cũng không đồng nghĩa JWT invalid.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-066",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "hard",
+        "tags": [
+          "cookie",
+          "xss",
+          "csrf"
+        ],
+        "question": "HttpOnly cookie có giải quyết hoàn toàn XSS và CSRF không?",
+        "answer_short": "Không. HttpOnly hạn chế JS đọc cookie, còn XSS vẫn có thể thao tác và cookie auth cần CSRF protection.",
+        "answer_md": "SameSite là một lớp hỗ trợ theo topology; không thay sanitization/CSP hay anti-CSRF design. Chuyển SPA sang BFF là thay đổi kiến trúc, không chỉ đổi nơi lưu chuỗi token.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-067",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "obo",
+          "client-secret"
+        ],
+        "question": "Khi nào BE cần client secret/certificate dù FE là SPA?",
+        "answer_short": "Khi BE đóng vai confidential client để tự lấy token, ví dụ OBO hoặc client credentials.",
+        "answer_md": "Verify token vào API không cần secret. Nếu API A gọi Graph thay user, nó cần flow và permissions phù hợp để nhận token cho Graph, không forward token audience A.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-068",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "hard",
+        "tags": [
+          "exchange",
+          "architecture"
+        ],
+        "question": "Endpoint exchange tự viết có phải OAuth Token Exchange chuẩn không?",
+        "answer_short": "Không tự động. Tên endpoint không chứng minh đáp ứng RFC 8693.",
+        "answer_md": "App có thể tạo một bước phát JWT nội bộ sau xác thực, nhưng phải mô tả đúng contract và trách nhiệm lifetime/refresh/revocation. Direct Entra token model không cần bước này.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-069",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "http",
+          "debug"
+        ],
+        "question": "401 và 403 khác nhau thế nào trong API token-based?",
+        "answer_short": "401 thường là thiếu/invalid credential; 403 là credential hợp lệ nhưng thiếu quyền.",
+        "answer_md": "Token hết hạn/sai chữ ký/sai audience bị từ chối xác thực. Thiếu business permission hoặc scope theo policy thường là 403. Network/JWKS outage có thể là lỗi vận hành khác, không gom mọi thứ thành sai user.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-070",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "graph",
+          "audience"
+        ],
+        "question": "FE gửi token có User.Read nhưng API bị 401, kiểm tra gì trước?",
+        "answer_short": "Xác nhận token đó có phải token Graph thay vì token cho API riêng.",
+        "answer_md": "Xem request scopes, audience và loại token theo cách debug an toàn. Xin token đúng resource; không sửa expected audience của Survey API thành Graph để làm request qua.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-071",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "hard",
+        "tags": [
+          "azp",
+          "replay"
+        ],
+        "question": "Kiểm tra azp có ngăn hoàn toàn token theft không?",
+        "answer_short": "Không. azp xác định caller app trong token, không phải bí mật hay token binding chống replay.",
+        "answer_md": "Token bị đánh cắp vẫn chứa azp hợp lệ. Cần tránh leak, HTTPS, browser defenses và policy/token lifetime phù hợp; azp chỉ là một phần authorization policy.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-072",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "bola",
+          "idor"
+        ],
+        "question": "User token hợp lệ nhưng đổi surveyId xem dữ liệu store khác là lỗi gì?",
+        "answer_short": "BOLA/IDOR: thiếu object-level authorization.",
+        "answer_md": "Xác thực user và kiểm tra quyền chức năng chưa đủ. Phải xác minh user được phép truy cập survey cụ thể theo store, ownership hoặc quy tắc business.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-073",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "hard",
+        "tags": [
+          "deployment",
+          "audience"
+        ],
+        "question": "Dùng chung API audience cho dev và production có hệ quả gì?",
+        "answer_short": "API không thể chỉ dựa vào aud để phân biệt token dành riêng môi trường nào.",
+        "answer_md": "Cần quyết định isolation theo registrations/resources/clients/policy và tổ chức dữ liệu. Không khẳng định luôn an toàn hoặc luôn cấm; mô tả trust model rõ và test token môi trường chéo.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-074",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "hard",
+        "tags": [
+          "gateway",
+          "trust-boundary"
+        ],
+        "question": "Gateway đã verify token thì BE có thể tin X-User-Id không?",
+        "answer_short": "Chỉ khi có trust boundary bảo đảm header không bị giả và không thể bypass gateway.",
+        "answer_md": "Nếu API public vẫn nhận header từ client thì attacker có thể mạo danh. Chọn verify tại BE hoặc thiết kế gateway-to-BE authentication/header sanitization/network restrictions đầy đủ.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-075",
+        "source": "lesson",
+        "type": "behavioral",
+        "difficulty": "medium",
+        "tags": [
+          "testing"
+        ],
+        "question": "Nếu chỉ có thời gian cho vài test bảo mật thì chọn gì?",
+        "answer_short": "Tampered signature, sai issuer/audience, expired token, thiếu scope và truy cập object ngoài quyền.",
+        "answer_md": "Bổ sung account-linking race/ownership và app-only token trên user API nếu migration là trọng tâm. Happy path không chứng minh trust boundary đúng.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-076",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "medium",
+        "tags": [
+          "testing",
+          "integration"
+        ],
+        "question": "Unit test với token tự ký có chứng minh tích hợp Entra hoạt động không?",
+        "answer_short": "Không. Nó kiểm tra phần logic dưới test contract; integration cần cấu hình và token Entra thật.",
+        "answer_md": "Giữ test key tách production. Integration cần chứng minh metadata/issuer/audience/scopes, FE callback và user assignment thật; không nói đã test end-to-end khi chỉ dùng fixture.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-077",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "aspnet",
+          "authorization"
+        ],
+        "question": "Authorize trong ASP.NET Core có tự kiểm tra mọi permission DB không?",
+        "answer_short": "Không. Nó áp dụng authorization policy được cấu hình, không tự biết nghiệp vụ của bạn.",
+        "answer_md": "Cần required scope/role policy phù hợp và handlers/service kiểm tra permission, IsActive, store/object. Middleware authentication phải chạy trước authorization.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-078",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "medium",
+        "tags": [
+          "aspnet",
+          "claims-mapping"
+        ],
+        "question": "ClaimTypes.NameIdentifier có chắc là UserId nội bộ?",
+        "answer_short": "Không. Nó có thể là external claim sau mapping của token handler.",
+        "answer_md": "Xác định claim mapping và xây CurrentUser abstraction đọc internal mapping từ DB. Không truyền external subject vào mọi foreign key chỉ vì nó có tên NameIdentifier.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-079",
+        "source": "lesson",
+        "type": "behavioral",
+        "difficulty": "medium",
+        "tags": [
+          "system-design",
+          "interview"
+        ],
+        "question": "Em sẽ mô tả thiết kế SSO cho ứng dụng có user legacy thế nào?",
+        "answer_short": "SPA/MSAL lấy đúng API token; BE verify đầy đủ, map immutable identity và authorize bằng DB.",
+        "answer_md": "Nêu PKCE, trusted metadata/JWKS, issuer/audience/lifetime/scope, tid+oid mapping có xác minh và permission theo dữ liệu. Direct model không cần exchange; không cần secret cho verify; có kế hoạch refresh, logout, migration và negative tests.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-identity01-080",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "medium",
+        "tags": [
+          "stateless",
+          "trade-offs"
+        ],
+        "question": "JWT là stateless thì sao backend vẫn query DB?",
+        "answer_short": "Stateless token validation không có nghĩa toàn ứng dụng không có trạng thái hay dữ liệu quyền.",
+        "answer_md": "DB có thể cần cho user mapping, IsActive, store access và authorization mới nhất. Có thể cache theo yêu cầu consistency; tránh đánh đồng giảm lookup token session với loại bỏ mọi DB query.",
+        "follow_ups": []
+      }
+    ],
+    "exercises": [
+      {
+        "id": "ex-identity01-01",
+        "prompt": "Bài 1 — Đọc token, phân biệt bốn vai trò\n\nMột payload giả định có iss=https://login.microsoftonline.com/T/v2.0, aud=A, azp=F, tid=T và oid=U. Hãy xác định issuer, API đích, FE client và user identity. Có được cấp quyền chỉ bằng cách đọc các trường này không?",
+        "answer_md": "Issuer là Entra tenant T; audience A là API resource nhận token; azp F là client xin token; user mapping dùng (T,U). Chưa được cấp quyền vì payload vừa đọc chưa được verify. Sau signature/issuer/audience/lifetime và scope/client policy mới map user, kiểm tra active và permission/object access."
+      },
+      {
+        "id": "ex-identity01-02",
+        "prompt": "Bài 2 — Bắt lỗi wrong audience\n\nAPI mong aud=SurveyAPI. FE gửi một token do đúng tenant ký, chưa hết hạn, nhưng aud=MicrosoftGraph. Đề xuất sửa FE và BE; có nên thêm Graph vào ValidAudiences không?",
+        "answer_md": "BE từ chối token vì sai resource. FE cần xin api://<API_CLIENT_ID>/<scope> rồi gửi accessToken của kết quả đó. Không thêm audience Graph cho Survey API để chữa lỗi, vì biến token cấp cho resource khác thành credential vào API mình. Kiểm tra API expose scope, FE permission/consent và acquisition theo resource."
+      },
+      {
+        "id": "ex-identity01-03",
+        "prompt": "Bài 3 — Viết chính sách scope chính xác\n\nRequired scope là access_as_user. So sánh ba scp: “access_as_user”, “access_as_user_extra”, “survey.read access_as_user”. Hãy mô tả cách kiểm tra và kết quả.",
+        "answer_md": "Tách theo khoảng trắng và so exact token bằng Set.has. Trường hợp 1 qua, 2 không qua, 3 qua. Nếu scp thiếu/không đúng kiểu, không tự mặc định scope. Scope qua chưa đồng nghĩa user có mọi quyền nghiệp vụ.\n~~~javascript\nconst hasRequiredScope = typeof scp === 'string' &&\n  new Set(scp.split(/\\s+/).filter(Boolean)).has('access_as_user');\n~~~"
+      },
+      {
+        "id": "ex-identity01-04",
+        "prompt": "Bài 4 — Lập bảng yêu cầu IT Global\n\nChuẩn bị thông tin cho SPA chạy local/dev/QA/prod và API verify trực tiếp Entra token. Phân loại giá trị công khai, credentials và callback thuộc FE/BE.",
+        "answer_md": "Bảng bàn giao gồm tenant ID, SPA client ID, API client ID/audience, Application ID URI/full delegated scope, token version, đúng SPA redirect URIs, consent/assignment và test users. FE callback theo môi trường; BE không cần login callback cho direct model. Các ID/scope không phải secret. Không yêu cầu secret cho SPA hoặc API chỉ verify. Nếu có downstream OBO thì mở yêu cầu credentials riêng theo flow đó. Chốt isolation giữa môi trường."
+      },
+      {
+        "id": "ex-identity01-05",
+        "prompt": "Bài 5 — Thiết kế linking legacy user có quyền Manager\n\nDB có user-123/email=demo@company.example/role=Manager nhưng chưa có Entra identity. Token hợp lệ có cùng email. Hãy thiết kế linking chống chiếm quyền, gồm xử lý email trùng và request đồng thời.",
+        "answer_md": "Không auto-link chỉ vì email khớp. Dùng phiên legacy đã xác thực rồi link SSO, invitation/claiming flow được kiểm soát hoặc admin đối soát directory object. Tìm/ghi mapping bằng tid+oid, giữ UserId= user-123, unique external identity, transaction và xử lý conflict. Email trùng nhiều row phải được giải quyết, không chọn row đầu tiên. Mapping đã có identity khác không tự overwrite. Audit thao tác linking."
+      },
+      {
+        "id": "ex-identity01-06",
+        "prompt": "Bài 6 — Phân biệt authentication với phân quyền dữ liệu\n\nUser có token đúng scope và permission survey.read, allowedStoreCodes=[UK001]. Họ gọi GET /surveys/42, survey 42 thuộc UK002. Endpoint có nên trả dữ liệu không?",
+        "answer_md": "Không. User qua authentication và quyền chức năng nhưng không qua object-level authorization. Query/filter theo allowed stores hoặc kiểm tra authorization trước khi trả dữ liệu. Trả 403 hoặc 404 theo policy tránh lộ resource; không coi middleware Authorize là đủ."
+      },
+      {
+        "id": "ex-identity01-07",
+        "prompt": "Bài 7 — Xử lý signing key rotation\n\nAPI đang dùng cached key kid=K1. Token mới có kid=K2. Mô tả hành vi đúng khi K2 có trong trusted JWKS và khi JWKS bị mất kết nối.",
+        "answer_md": "Resolver có thể refresh trusted JWKS theo cooldown/cache policy. Nếu K2 có và signature/claims hợp lệ thì tiếp tục policy. Nếu không có key đủ tin cậy hoặc không tải được, fail closed; phân biệt dependency outage với invalid credential. Không fetch jku/issuer bất kỳ trong token và không tắt signature. Kiểm tra log correlation/kid an toàn, không log raw token."
+      },
+      {
+        "id": "ex-identity01-08",
+        "prompt": "Bài 8 — Thiết kế refresh và logout\n\nFE đã dùng MSAL. Sau 401 do hết hạn token và sau 403 do thiếu survey.approve, FE nên làm khác nhau thế nào? Logout có thu hồi ngay token attacker đang giữ không?",
+        "answer_md": "FE có thể acquireTokenSilent và retry hữu hạn khi token hết hạn; interaction fallback khi thư viện yêu cầu. 403 thiếu quyền cần báo quyền/onboarding, không loop refresh. Logout xóa cache/session theo mô hình nhưng không mặc nhiên revoke mọi access token đã phát hành; app có thể chặn bằng user/session state và chính sách phù hợp."
+      },
+      {
+        "id": "ex-identity01-09",
+        "prompt": "Bài 9 — Tìm lỗi trong thiết kế decode-only\n\nMột guard chỉ decode payload, kiểm tra preferred_username kết thúc @company.example rồi gắn role=Admin nếu body.isAdmin=true. Liệt kê ít nhất năm lỗi và cách sửa.",
+        "answer_md": "Thiếu signature, trusted issuer/tenant, audience, lifetime, required delegated scope và client policy; email domain không chứng minh ownership; body.isAdmin do attacker điều khiển; thiếu DB mapping và object authorization. Sửa bằng thư viện verifier có trust configuration, identity tid+oid, linking có xác minh và permissions từ DB/app roles được kiểm soát. Không cấp Admin mặc định cho unmapped user."
+      },
+      {
+        "id": "ex-identity01-10",
+        "prompt": "Bài 10 — Chọn kiến trúc, giải thích trade-off\n\nDự án hiện có JWT nội bộ nhưng muốn dùng Entra trực tiếp. Khi nào giữ exchange, khi nào bỏ? Khi nào BE cần credentials?",
+        "answer_md": "Bỏ exchange nếu API chấp nhận Entra access token và DB có thể enrich CurrentUser. Giữ cơ chế JWT riêng nếu có yêu cầu rõ như legacy clients/đa IdP contract, đồng thời chịu trách nhiệm keys/lifetime/refresh/revocation. BFF là lựa chọn session/token-handling khác. Verify inbound token không cần secret; BE tự lấy token qua confidential code/OBO/client credentials cần credentials phù hợp."
+      },
+      {
+        "id": "ex-identity01-11",
+        "prompt": "Bài 11 — Thiết kế test thay vì chỉ happy path\n\nViết 8 test cho verifier/authorization và ít nhất 2 integration tests với cấu hình thật. Nêu giới hạn của token giả trong unit tests.",
+        "answer_md": "Ví dụ: valid token; tampered signature; sai issuer; sai audience; expired/future nbf; thiếu scope; sai azp; user blocked; sai store; linking race. Integration: FE callback+acquire API token+gọi API bằng test user thật; kiểm tra token resource/môi trường khác bị từ chối. Test keys riêng kiểm tra logic nhưng không chứng minh app registration, consent hoặc Entra signing-key discovery thật đã hoạt động."
+      },
+      {
+        "id": "ex-identity01-12",
+        "prompt": "Bài 12 — Chẩn đoán v1/v2 mismatch\n\nToken có ver=1.0, iss=https://sts.windows.net/T/ và appid=F. Verifier chỉ chấp nhận issuer v2 và azp. Có nên bỏ issuer check hoặc copy appid sang azp?",
+        "answer_md": "Không. Trước hết chốt API hỗ trợ version nào và requestedAccessTokenVersion của resource. Nếu chọn v2, chỉnh cấu hình API thích hợp rồi xin token mới. Nếu cần v1, triển khai validation contract riêng có issuer/audience/client claim phù hợp, không mutate token hoặc mở trust vô điều kiện. Endpoint /v2.0/token không tự bảo đảm resource access token v2."
+      }
+    ],
+    "quiz": [
+      {
+        "id": "qz-identity01-01",
+        "prompt": "JWT ký thông thường bảo vệ payload bằng cách nào?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Mã hóa Base64URL để người khác không đọc được"
+          },
+          {
+            "id": "b",
+            "text": "Bảo vệ toàn vẹn bằng signature/MAC khi verify đúng"
+          },
+          {
+            "id": "c",
+            "text": "Giấu payload sau HTTPS vĩnh viễn"
+          },
+          {
+            "id": "d",
+            "text": "Chỉ dựa vào trường exp"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "Base64URL là encoding. Signature/MAC hợp lệ giúp phát hiện thay đổi; không tự che payload."
+      },
+      {
+        "id": "qz-identity01-02",
+        "prompt": "Claim aud của access token Entra v2 dành cho API riêng là gì?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Client ID của SPA luôn luôn"
+          },
+          {
+            "id": "b",
+            "text": "Tenant ID"
+          },
+          {
+            "id": "c",
+            "text": "Client ID của API"
+          },
+          {
+            "id": "d",
+            "text": "Email user"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "aud xác định resource API nhận token; azp xác định client xin token."
+      },
+      {
+        "id": "qz-identity01-03",
+        "prompt": "Claim iss trả lời câu hỏi nào?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Ai phát hành token?"
+          },
+          {
+            "id": "b",
+            "text": "User có role gì?"
+          },
+          {
+            "id": "c",
+            "text": "Token dùng được mấy lần?"
+          },
+          {
+            "id": "d",
+            "text": "Callback ở đâu?"
+          }
+        ],
+        "correct_option_id": "a",
+        "explanation": "iss là issuer identifier; vẫn cần verify chữ ký và issuer policy."
+      },
+      {
+        "id": "qz-identity01-04",
+        "prompt": "FE nên gửi gì khi gọi Survey API?",
+        "options": [
+          {
+            "id": "a",
+            "text": "ID token bất kỳ"
+          },
+          {
+            "id": "b",
+            "text": "Refresh token"
+          },
+          {
+            "id": "c",
+            "text": "Authorization code"
+          },
+          {
+            "id": "d",
+            "text": "Access token dành cho Survey API"
+          }
+        ],
+        "correct_option_id": "d",
+        "explanation": "Mỗi token có vai trò; API cần access token đúng audience và quyền."
+      },
+      {
+        "id": "qz-identity01-05",
+        "prompt": "Token đúng chữ ký Entra nhưng aud=Graph được gửi tới Survey API. Kết quả đúng?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Chấp nhận vì cùng Microsoft"
+          },
+          {
+            "id": "b",
+            "text": "Chấp nhận nếu email đúng domain"
+          },
+          {
+            "id": "c",
+            "text": "Từ chối vì sai audience"
+          },
+          {
+            "id": "d",
+            "text": "Chỉ decode và bỏ aud"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "Issuer hợp lệ không thay audience restriction."
+      },
+      {
+        "id": "qz-identity01-06",
+        "prompt": "API chỉ verify inbound Entra JWT cần khóa nào?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Client secret của FE"
+          },
+          {
+            "id": "b",
+            "text": "Public signing key từ nguồn JWKS tin cậy"
+          },
+          {
+            "id": "c",
+            "text": "Private key của Microsoft"
+          },
+          {
+            "id": "d",
+            "text": "Password user"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "Public key đủ để verify RSA signature; không cần private signing key."
+      },
+      {
+        "id": "qz-identity01-07",
+        "prompt": "PKCE S256 tính challenge thế nào?",
+        "options": [
+          {
+            "id": "a",
+            "text": "BASE64URL(SHA256(verifier))"
+          },
+          {
+            "id": "b",
+            "text": "Encrypt(verifier, clientSecret)"
+          },
+          {
+            "id": "c",
+            "text": "SHA1(password)"
+          },
+          {
+            "id": "d",
+            "text": "BASE64URL(accessToken)"
+          }
+        ],
+        "correct_option_id": "a",
+        "explanation": "PKCE gắn code với verifier; không cần SPA secret."
+      },
+      {
+        "id": "qz-identity01-08",
+        "prompt": "Callback trong SPA-managed login thường thuộc đâu?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Token endpoint BE"
+          },
+          {
+            "id": "b",
+            "text": "Database"
+          },
+          {
+            "id": "c",
+            "text": "Trang FE đã đăng ký platform SPA"
+          },
+          {
+            "id": "d",
+            "text": "JWKS endpoint"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "MSAL trên browser xử lý authorization response theo SPA configuration."
+      },
+      {
+        "id": "qz-identity01-09",
+        "prompt": "scp có dạng nào trong delegated access token Entra?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Luôn là boolean"
+          },
+          {
+            "id": "b",
+            "text": "Luôn là mảng JSON"
+          },
+          {
+            "id": "c",
+            "text": "Chuỗi JSON chứa refresh token"
+          },
+          {
+            "id": "d",
+            "text": "Chuỗi scope phân cách bằng khoảng trắng"
+          }
+        ],
+        "correct_option_id": "d",
+        "explanation": "Tách theo khoảng trắng và so exact scope value."
+      },
+      {
+        "id": "qz-identity01-10",
+        "prompt": "scope read nên khớp scp nào?",
+        "options": [
+          {
+            "id": "a",
+            "text": "bread"
+          },
+          {
+            "id": "b",
+            "text": "read.all"
+          },
+          {
+            "id": "c",
+            "text": "read write"
+          },
+          {
+            "id": "d",
+            "text": "readonly"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "read là phần tử nguyên vẹn trong “read write”; không kiểm tra substring."
+      },
+      {
+        "id": "qz-identity01-11",
+        "prompt": "Định danh phù hợp để liên kết user Entra workforce với DB là gì?",
+        "options": [
+          {
+            "id": "a",
+            "text": "name"
+          },
+          {
+            "id": "b",
+            "text": "Cặp tid + oid đã xác thực"
+          },
+          {
+            "id": "c",
+            "text": "preferred_username đơn lẻ"
+          },
+          {
+            "id": "d",
+            "text": "SPA client ID"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "tid+oid giữ directory context; email/name không phải immutable authorization key."
+      },
+      {
+        "id": "qz-identity01-12",
+        "prompt": "User legacy có email trùng token hợp lệ. Hành động phù hợp?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Gán Admin để tiện migration"
+          },
+          {
+            "id": "b",
+            "text": "Ghi đè identity hiện có"
+          },
+          {
+            "id": "c",
+            "text": "Xác minh liên kết rồi mới gắn immutable identity"
+          },
+          {
+            "id": "d",
+            "text": "Thay mọi UserId bằng email"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "Token hợp lệ không tự chứng minh ownership của row legacy theo email."
+      },
+      {
+        "id": "qz-identity01-13",
+        "prompt": "Đã có access_as_user thì user có quyền Manager chưa?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Có, scope này nghĩa là Admin"
+          },
+          {
+            "id": "b",
+            "text": "Chưa; còn app authorization/DB policy"
+          },
+          {
+            "id": "c",
+            "text": "Có nếu token là JWT"
+          },
+          {
+            "id": "d",
+            "text": "Chỉ cần FE hiện nút"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "Delegated API access và business permission là hai lớp."
+      },
+      {
+        "id": "qz-identity01-14",
+        "prompt": "Role claim luôn chỉ dành cho app-only token?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Đúng"
+          },
+          {
+            "id": "b",
+            "text": "Đúng nếu có tenant"
+          },
+          {
+            "id": "c",
+            "text": "Không, user token cũng có thể có app roles"
+          },
+          {
+            "id": "d",
+            "text": "Chỉ token B2C mới có roles"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "Phải phân loại bằng contract và permissions, không chỉ sự hiện diện roles."
+      },
+      {
+        "id": "qz-identity01-15",
+        "prompt": "Token endpoint /v2.0 có bảo đảm mọi access token ver=2.0 không?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Có"
+          },
+          {
+            "id": "b",
+            "text": "Không, resource API kiểm soát version token"
+          },
+          {
+            "id": "c",
+            "text": "Chỉ cần FE Client ID là được"
+          },
+          {
+            "id": "d",
+            "text": "JWT không có version"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "requestedAccessTokenVersion thuộc resource API quyết định format access token."
+      },
+      {
+        "id": "qz-identity01-16",
+        "prompt": "kid trong header chứng minh điều gì?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Key đó chắc chắn của Microsoft"
+          },
+          {
+            "id": "b",
+            "text": "User là admin"
+          },
+          {
+            "id": "c",
+            "text": "Token chưa hết hạn"
+          },
+          {
+            "id": "d",
+            "text": "Là gợi ý key identifier, chưa chứng minh key tin cậy"
+          }
+        ],
+        "correct_option_id": "d",
+        "explanation": "Key source/algorithm/issuer phải được cấu hình tin cậy."
+      },
+      {
+        "id": "qz-identity01-17",
+        "prompt": "JWT có jti thì tự động chống replay?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Không, cần cơ chế đối chiếu trạng thái nếu muốn one-time/denylist"
+          },
+          {
+            "id": "b",
+            "text": "Có, vì jti unique"
+          },
+          {
+            "id": "c",
+            "text": "Có nếu dùng RS256"
+          },
+          {
+            "id": "d",
+            "text": "Có khi decode bằng MSAL"
+          }
+        ],
+        "correct_option_id": "a",
+        "explanation": "Identifier không tự cung cấp replay detection."
+      },
+      {
+        "id": "qz-identity01-18",
+        "prompt": "User token hợp lệ nhưng user bị khóa trong app. API nên làm gì?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Bắt buộc chấp nhận đến exp"
+          },
+          {
+            "id": "b",
+            "text": "Bỏ IsActive vì Entra đã login"
+          },
+          {
+            "id": "c",
+            "text": "Từ chối theo authorization policy của app"
+          },
+          {
+            "id": "d",
+            "text": "Cấp JWT mới"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "App có quyền từ chối credential hợp lệ khi user không được phép truy cập."
+      },
+      {
+        "id": "qz-identity01-19",
+        "prompt": "CORS chủ yếu được thực thi ở đâu?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Trong chữ ký JWT"
+          },
+          {
+            "id": "b",
+            "text": "Ở browser theo chính sách origin"
+          },
+          {
+            "id": "c",
+            "text": "Ở mọi HTTP client kể cả curl"
+          },
+          {
+            "id": "d",
+            "text": "Trong DNS"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "CORS không thay token validation/authorization."
+      },
+      {
+        "id": "qz-identity01-20",
+        "prompt": "HttpOnly cookie có đặc tính nào?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Chống mọi XSS"
+          },
+          {
+            "id": "b",
+            "text": "Tự thay Entra token thành API token"
+          },
+          {
+            "id": "c",
+            "text": "Cho JavaScript đọc dễ hơn"
+          },
+          {
+            "id": "d",
+            "text": "Hạn chế JS đọc cookie qua API bình thường; vẫn cần bảo vệ khác"
+          }
+        ],
+        "correct_option_id": "d",
+        "explanation": "XSS có thể lạm dụng browser; cookie auth cần thiết kế CSRF."
+      },
+      {
+        "id": "qz-identity01-21",
+        "prompt": "BE direct Entra token model có bắt buộc /auth/exchange?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Không"
+          },
+          {
+            "id": "b",
+            "text": "Có để decrypt token"
+          },
+          {
+            "id": "c",
+            "text": "Có vì mọi MSAL app đều cần"
+          },
+          {
+            "id": "d",
+            "text": "Có để lấy public key"
+          }
+        ],
+        "correct_option_id": "a",
+        "explanation": "API có thể verify Bearer token trực tiếp, không phát JWT app thứ hai."
+      },
+      {
+        "id": "qz-identity01-22",
+        "prompt": "API A cần gọi Graph thay user. Nên làm gì?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Forward token aud=A cho Graph"
+          },
+          {
+            "id": "b",
+            "text": "Lấy token dành cho Graph qua flow phù hợp như OBO"
+          },
+          {
+            "id": "c",
+            "text": "Đổi aud bằng cách sửa payload"
+          },
+          {
+            "id": "d",
+            "text": "Gửi refresh token xuống Graph API"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "Downstream API cũng cần token đúng audience."
+      },
+      {
+        "id": "qz-identity01-23",
+        "prompt": "401 và 403 thường khác nhau thế nào?",
+        "options": [
+          {
+            "id": "a",
+            "text": "401 luôn network, 403 luôn password"
+          },
+          {
+            "id": "b",
+            "text": "Không khác"
+          },
+          {
+            "id": "c",
+            "text": "401 credential thiếu/invalid; 403 không đủ quyền với credential hợp lệ"
+          },
+          {
+            "id": "d",
+            "text": "403 thì bỏ audience check"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "HTTP status nên phản ánh lớp lỗi; dependency outage có thể cần 5xx."
+      },
+      {
+        "id": "qz-identity01-24",
+        "prompt": "Đúng cách xử lý scp thiếu trên API chỉ nhận user-delegated token là gì?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Cho mọi role qua"
+          },
+          {
+            "id": "b",
+            "text": "Mặc định access_as_user"
+          },
+          {
+            "id": "c",
+            "text": "Dùng email thay scope"
+          },
+          {
+            "id": "d",
+            "text": "Từ chối theo user-token contract"
+          }
+        ],
+        "correct_option_id": "d",
+        "explanation": "App-only/ID token không được tự nhận như delegated token."
+      },
+      {
+        "id": "qz-identity01-25",
+        "prompt": "iss và aud hợp lệ nhưng signature sai. Có được cấp quyền?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Không"
+          },
+          {
+            "id": "b",
+            "text": "Có nếu email khớp"
+          },
+          {
+            "id": "c",
+            "text": "Có nếu role=Admin"
+          },
+          {
+            "id": "d",
+            "text": "Có trong production"
+          }
+        ],
+        "correct_option_id": "a",
+        "explanation": "Claims chưa đáng tin nếu signature không hợp lệ."
+      },
+      {
+        "id": "qz-identity01-26",
+        "prompt": "Date.now() và JWT exp thường khác nhau ở điểm nào?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Cùng milliseconds"
+          },
+          {
+            "id": "b",
+            "text": "Date.now() milliseconds, exp seconds"
+          },
+          {
+            "id": "c",
+            "text": "exp là ngày định dạng chuỗi bắt buộc"
+          },
+          {
+            "id": "d",
+            "text": "Date.now() luôn theo timezone local"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "NumericDate thường tính bằng giây từ epoch; xử lý đúng đơn vị."
+      },
+      {
+        "id": "qz-identity01-27",
+        "prompt": "Có nhiều MSAL accounts trong cache, cách phù hợp là gì?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Luôn lấy phần tử đầu tiên"
+          },
+          {
+            "id": "b",
+            "text": "Dùng tất cả accounts để union quyền"
+          },
+          {
+            "id": "c",
+            "text": "Chọn account rõ ràng/active account"
+          },
+          {
+            "id": "d",
+            "text": "Lấy account email dài nhất"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "Tránh xin token cho identity ngoài kỳ vọng user."
+      },
+      {
+        "id": "qz-identity01-28",
+        "prompt": "JWKS endpoint mất kết nối và không có trusted key phù hợp. API nên làm gì?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Cho qua tạm"
+          },
+          {
+            "id": "b",
+            "text": "Tin key trong token"
+          },
+          {
+            "id": "c",
+            "text": "Chấp nhận alg none"
+          },
+          {
+            "id": "d",
+            "text": "Fail closed và xử lý lỗi khả dụng rõ ràng"
+          }
+        ],
+        "correct_option_id": "d",
+        "explanation": "Không biến lỗi phụ thuộc thành bypass security."
+      },
+      {
+        "id": "qz-identity01-29",
+        "prompt": "JWT stateless có nghĩa BE không được query DB?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Không, app vẫn có thể cần DB cho mapping/quyền/trạng thái"
+          },
+          {
+            "id": "b",
+            "text": "Đúng"
+          },
+          {
+            "id": "c",
+            "text": "Chỉ được query nếu token HS256"
+          },
+          {
+            "id": "d",
+            "text": "Chỉ khi không có audience"
+          }
+        ],
+        "correct_option_id": "a",
+        "explanation": "Stateless token validation không xóa trạng thái nghiệp vụ và authorization."
+      },
+      {
+        "id": "qz-identity01-30",
+        "prompt": "Email domain công ty quyết định B2C local hay enterprise?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Có"
+          },
+          {
+            "id": "b",
+            "text": "Không; phụ thuộc identity provider/cách xác thực"
+          },
+          {
+            "id": "c",
+            "text": "Chỉ khi token v2"
+          },
+          {
+            "id": "d",
+            "text": "Chỉ khi dùng MSAL React"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "Email công ty vẫn có thể dùng đăng ký local password riêng."
+      },
+      {
+        "id": "qz-identity01-31",
+        "prompt": "Claim v2 nào xác định client đã xin token?",
+        "options": [
+          {
+            "id": "a",
+            "text": "aud"
+          },
+          {
+            "id": "b",
+            "text": "oid"
+          },
+          {
+            "id": "c",
+            "text": "azp"
+          },
+          {
+            "id": "d",
+            "text": "exp"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "azp là authorized party/client app ID trong token v2; aud là API đích."
+      },
+      {
+        "id": "qz-identity01-32",
+        "prompt": "User được đọc survey nhưng đổi ID để đọc store khác là gì?",
+        "options": [
+          {
+            "id": "a",
+            "text": "JWT signing rotation"
+          },
+          {
+            "id": "b",
+            "text": "PKCE"
+          },
+          {
+            "id": "c",
+            "text": "CORS"
+          },
+          {
+            "id": "d",
+            "text": "BOLA/IDOR nếu API thiếu object-level check"
+          }
+        ],
+        "correct_option_id": "d",
+        "explanation": "Phải kiểm tra quyền trên từng resource, không chỉ login/function permission."
+      }
+    ],
+    "key_takeaways": [
+      "JWT ký có thể đọc được; signature không mã hóa payload và decode không phải authentication.",
+      "Chỉ chấp nhận token đúng trusted issuer, signature, audience, lifetime và policy quyền.",
+      "SPA dùng MSAL + PKCE không có client secret; API chỉ verify inbound token cũng không cần Entra secret.",
+      "Direct Entra token model không cần backend login/callback/exchange hoặc JWT app thứ hai.",
+      "Entra v2 access-token aud là API Client ID, azp là client xin token; token Graph không dùng cho API riêng.",
+      "Dùng tid+oid đã xác thực để map user; giữ UserId nội bộ và xác minh account linking.",
+      "API scope không tự cấp business permissions; kiểm tra cả trạng thái và quyền trên object.",
+      "name/email/preferred_username không phải immutable authorization keys.",
+      "Token version phụ thuộc resource API; roles/groups/email không bảo đảm luôn có.",
+      "Refresh/logout/revocation và browser security là phần của thiết kế, không tự được JWT giải quyết."
+    ],
+    "references": [
+      {
+        "title": "RFC 7519 — JSON Web Token",
+        "url": "https://www.rfc-editor.org/rfc/rfc7519.html",
+        "type": "specification",
+        "note": "Nguồn chuẩn hoặc tài liệu chính thức; nội dung bài diễn giải lại bằng ví dụ giả định. Kiểm tra phiên bản thư viện và chính sách thực tế khi triển khai."
+      },
+      {
+        "title": "RFC 8725 — JWT Best Current Practices",
+        "url": "https://www.rfc-editor.org/rfc/rfc8725.html",
+        "type": "specification",
+        "note": "Nguồn chuẩn hoặc tài liệu chính thức; nội dung bài diễn giải lại bằng ví dụ giả định. Kiểm tra phiên bản thư viện và chính sách thực tế khi triển khai."
+      },
+      {
+        "title": "RFC 9700 — OAuth 2.0 Security Best Current Practice",
+        "url": "https://www.rfc-editor.org/rfc/rfc9700.html",
+        "type": "specification",
+        "note": "Nguồn chuẩn hoặc tài liệu chính thức; nội dung bài diễn giải lại bằng ví dụ giả định. Kiểm tra phiên bản thư viện và chính sách thực tế khi triển khai."
+      },
+      {
+        "title": "RFC 7636 — Proof Key for Code Exchange",
+        "url": "https://www.rfc-editor.org/rfc/rfc7636.html",
+        "type": "specification",
+        "note": "Nguồn chuẩn hoặc tài liệu chính thức; nội dung bài diễn giải lại bằng ví dụ giả định. Kiểm tra phiên bản thư viện và chính sách thực tế khi triển khai."
+      },
+      {
+        "title": "OpenID Connect Core 1.0",
+        "url": "https://openid.net/specs/openid-connect-core-1_0.html",
+        "type": "specification",
+        "note": "Nguồn chuẩn hoặc tài liệu chính thức; nội dung bài diễn giải lại bằng ví dụ giả định. Kiểm tra phiên bản thư viện và chính sách thực tế khi triển khai."
+      },
+      {
+        "title": "Microsoft — Access token claims reference",
+        "url": "https://learn.microsoft.com/en-us/entra/identity-platform/access-token-claims-reference",
+        "type": "documentation",
+        "note": "Nguồn chuẩn hoặc tài liệu chính thức; nội dung bài diễn giải lại bằng ví dụ giả định. Kiểm tra phiên bản thư viện và chính sách thực tế khi triển khai."
+      },
+      {
+        "title": "Microsoft — Secure APIs by validating claims",
+        "url": "https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation",
+        "type": "documentation",
+        "note": "Nguồn chuẩn hoặc tài liệu chính thức; nội dung bài diễn giải lại bằng ví dụ giả định. Kiểm tra phiên bản thư viện và chính sách thực tế khi triển khai."
+      },
+      {
+        "title": "Microsoft — Access tokens",
+        "url": "https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens",
+        "type": "documentation",
+        "note": "Nguồn chuẩn hoặc tài liệu chính thức; nội dung bài diễn giải lại bằng ví dụ giả định. Kiểm tra phiên bản thư viện và chính sách thực tế khi triển khai."
+      },
+      {
+        "title": "Microsoft — Application manifest and requestedAccessTokenVersion",
+        "url": "https://learn.microsoft.com/en-us/entra/identity-platform/reference-microsoft-graph-app-manifest",
+        "type": "documentation",
+        "note": "Nguồn chuẩn hoặc tài liệu chính thức; nội dung bài diễn giải lại bằng ví dụ giả định. Kiểm tra phiên bản thư viện và chính sách thực tế khi triển khai."
+      },
+      {
+        "title": "Microsoft — Expose a web API",
+        "url": "https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-configure-app-expose-web-apis",
+        "type": "documentation",
+        "note": "Nguồn chuẩn hoặc tài liệu chính thức; nội dung bài diễn giải lại bằng ví dụ giả định. Kiểm tra phiên bản thư viện và chính sách thực tế khi triển khai."
+      },
+      {
+        "title": "Microsoft — Configure API permissions",
+        "url": "https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-configure-app-access-web-apis",
+        "type": "documentation",
+        "note": "Nguồn chuẩn hoặc tài liệu chính thức; nội dung bài diễn giải lại bằng ví dụ giả định. Kiểm tra phiên bản thư viện và chính sách thực tế khi triển khai."
+      },
+      {
+        "title": "Microsoft — Initialize MSAL Browser",
+        "url": "https://learn.microsoft.com/en-us/entra/msal/javascript/browser/initialization",
+        "type": "documentation",
+        "note": "Nguồn chuẩn hoặc tài liệu chính thức; nội dung bài diễn giải lại bằng ví dụ giả định. Kiểm tra phiên bản thư viện và chính sách thực tế khi triển khai."
+      },
+      {
+        "title": "Microsoft — Resources and scopes",
+        "url": "https://learn.microsoft.com/en-us/entra/msal/javascript/browser/resources-and-scopes",
+        "type": "documentation",
+        "note": "Nguồn chuẩn hoặc tài liệu chính thức; nội dung bài diễn giải lại bằng ví dụ giả định. Kiểm tra phiên bản thư viện và chính sách thực tế khi triển khai."
+      },
+      {
+        "title": "Microsoft — MSAL token lifetimes and renewal",
+        "url": "https://learn.microsoft.com/en-us/entra/msal/javascript/browser/token-lifetimes",
+        "type": "documentation",
+        "note": "Nguồn chuẩn hoặc tài liệu chính thức; nội dung bài diễn giải lại bằng ví dụ giả định. Kiểm tra phiên bản thư viện và chính sách thực tế khi triển khai."
+      },
+      {
+        "title": "Microsoft — B2C social and enterprise identity providers",
+        "url": "https://learn.microsoft.com/en-us/azure/active-directory-b2c/add-identity-provider",
+        "type": "documentation",
+        "note": "Nguồn chuẩn hoặc tài liệu chính thức; nội dung bài diễn giải lại bằng ví dụ giả định. Kiểm tra phiên bản thư viện và chính sách thực tế khi triển khai."
+      },
+      {
+        "title": "Microsoft — Federate B2C with an Entra organization",
+        "url": "https://learn.microsoft.com/en-us/azure/active-directory-b2c/identity-provider-azure-ad-single-tenant",
+        "type": "documentation",
+        "note": "Nguồn chuẩn hoặc tài liệu chính thức; nội dung bài diễn giải lại bằng ví dụ giả định. Kiểm tra phiên bản thư viện và chính sách thực tế khi triển khai."
+      },
+      {
+        "title": "Microsoft — B2C user migration",
+        "url": "https://learn.microsoft.com/en-us/azure/active-directory-b2c/user-migration",
+        "type": "documentation",
+        "note": "Nguồn chuẩn hoặc tài liệu chính thức; nội dung bài diễn giải lại bằng ví dụ giả định. Kiểm tra phiên bản thư viện và chính sách thực tế khi triển khai."
+      },
+      {
+        "title": "Microsoft — B2C token reference",
+        "url": "https://learn.microsoft.com/en-us/azure/active-directory-b2c/tokens-overview",
+        "type": "documentation",
+        "note": "Nguồn chuẩn hoặc tài liệu chính thức; nội dung bài diễn giải lại bằng ví dụ giả định. Kiểm tra phiên bản thư viện và chính sách thực tế khi triển khai."
+      },
+      {
+        "title": "jose — jwtVerify",
+        "url": "https://github.com/panva/jose/blob/main/docs/jwt/verify/functions/jwtVerify.md",
+        "type": "documentation",
+        "note": "Nguồn chuẩn hoặc tài liệu chính thức; nội dung bài diễn giải lại bằng ví dụ giả định. Kiểm tra phiên bản thư viện và chính sách thực tế khi triển khai."
+      },
+      {
+        "title": "jose — createRemoteJWKSet",
+        "url": "https://github.com/panva/jose/blob/main/docs/jwks/remote/functions/createRemoteJWKSet.md",
+        "type": "documentation",
+        "note": "Nguồn chuẩn hoặc tài liệu chính thức; nội dung bài diễn giải lại bằng ví dụ giả định. Kiểm tra phiên bản thư viện và chính sách thực tế khi triển khai."
+      },
+      {
+        "title": "Microsoft — Protect an ASP.NET Core Web API",
+        "url": "https://learn.microsoft.com/en-us/entra/msidweb/getting-started/quickstart-webapi",
+        "type": "documentation",
+        "note": "Nguồn chuẩn hoặc tài liệu chính thức; nội dung bài diễn giải lại bằng ví dụ giả định. Kiểm tra phiên bản thư viện và chính sách thực tế khi triển khai."
+      },
+      {
+        "title": "Microsoft — Optional claims",
+        "url": "https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims",
+        "type": "documentation",
+        "note": "Nguồn chuẩn hoặc tài liệu chính thức; nội dung bài diễn giải lại bằng ví dụ giả định. Kiểm tra phiên bản thư viện và chính sách thực tế khi triển khai."
+      }
+    ],
+    "glossary": [
+      {
+        "term": "Authentication",
+        "definition": "Xác thực danh tính của principal/credential trong request."
+      },
+      {
+        "term": "Authorization",
+        "definition": "Quyết định principal được làm gì và trên dữ liệu nào."
+      },
+      {
+        "term": "Principal",
+        "definition": "Chủ thể bảo mật, có thể là user hoặc application/service."
+      },
+      {
+        "term": "Claim",
+        "definition": "Một lời khẳng định trong token, ví dụ issuer, subject hoặc scope."
+      },
+      {
+        "term": "JWT",
+        "definition": "Định dạng compact cho claims; không tự là một giao thức login."
+      },
+      {
+        "term": "JOSE",
+        "definition": "Họ chuẩn về chữ ký, mã hóa và key representation cho JSON."
+      },
+      {
+        "term": "JWS",
+        "definition": "JSON Web Signature: chữ ký/MAC bảo vệ tính toàn vẹn và xác thực nguồn khi verify đúng."
+      },
+      {
+        "term": "JWE",
+        "definition": "JSON Web Encryption: bảo vệ nội dung bằng mã hóa theo thiết kế."
+      },
+      {
+        "term": "Base64URL",
+        "definition": "Encoding phù hợp URL; không phải encryption."
+      },
+      {
+        "term": "HS256",
+        "definition": "HMAC-SHA256 với shared secret; MAC đối xứng."
+      },
+      {
+        "term": "RS256",
+        "definition": "RSA signature với SHA-256; private key ký, public key verify."
+      },
+      {
+        "term": "Issuer / iss",
+        "definition": "Bên phát hành JWT; chỉ tin issuer theo cấu hình và chữ ký hợp lệ."
+      },
+      {
+        "term": "Audience / aud",
+        "definition": "Bên nhận xử lý token; API không nhận token dành cho resource khác."
+      },
+      {
+        "term": "Subject / sub",
+        "definition": "Chủ thể token nói tới; trong Entra là pairwise theo application."
+      },
+      {
+        "term": "NumericDate",
+        "definition": "Giá trị thời gian theo số giây từ Unix epoch, có thể là số không nguyên theo chuẩn."
+      },
+      {
+        "term": "exp",
+        "definition": "Thời điểm token hết hạn."
+      },
+      {
+        "term": "nbf",
+        "definition": "Thời điểm sớm nhất token có thể được chấp nhận."
+      },
+      {
+        "term": "iat",
+        "definition": "Thời điểm phát hành token."
+      },
+      {
+        "term": "jti",
+        "definition": "ID của token; không tự chống replay nếu không có cơ chế đối chiếu."
+      },
+      {
+        "term": "Bearer token",
+        "definition": "Credential theo nguyên tắc possession: cầm token hợp lệ có thể dùng theo ràng buộc token."
+      },
+      {
+        "term": "Access token",
+        "definition": "Credential cho resource API theo audience và permissions."
+      },
+      {
+        "term": "ID token",
+        "definition": "OIDC token cho client về kết quả xác thực user."
+      },
+      {
+        "term": "Refresh token",
+        "definition": "Credential client dùng với authorization server để xin token mới."
+      },
+      {
+        "term": "Authorization code",
+        "definition": "Mã ngắn hạn dùng một lần để redeem tokens trong code flow."
+      },
+      {
+        "term": "OAuth 2.0",
+        "definition": "Framework ủy quyền truy cập resource."
+      },
+      {
+        "term": "OIDC",
+        "definition": "Lớp xác thực trên OAuth 2.0, có ID token và quy tắc liên quan."
+      },
+      {
+        "term": "PKCE",
+        "definition": "Cơ chế challenge/verifier gắn authorization code với client instance."
+      },
+      {
+        "term": "state",
+        "definition": "Giá trị correlation của authorization request/response theo giao dịch client."
+      },
+      {
+        "term": "nonce",
+        "definition": "Giá trị OIDC gắn ID token với yêu cầu đăng nhập."
+      },
+      {
+        "term": "Redirect URI",
+        "definition": "Endpoint client đăng ký để nhận authorization response."
+      },
+      {
+        "term": "Public client",
+        "definition": "Client không giữ được shared secret, ví dụ SPA/mobile."
+      },
+      {
+        "term": "Confidential client",
+        "definition": "Client có khả năng giữ và sử dụng credential phía server an toàn."
+      },
+      {
+        "term": "Scope / scp",
+        "definition": "Quyền delegated resource; scp Entra là chuỗi scope values cách nhau bằng dấu cách."
+      },
+      {
+        "term": "App role / roles",
+        "definition": "Quyền/role resource đã định nghĩa và gán cho user hoặc application."
+      },
+      {
+        "term": "Tenant / tid",
+        "definition": "Directory tổ chức; tid là ID tenant trong token Entra."
+      },
+      {
+        "term": "Object ID / oid",
+        "definition": "Định danh immutable của object principal trong tenant context."
+      },
+      {
+        "term": "Client ID",
+        "definition": "Định danh application registration, không phải secret."
+      },
+      {
+        "term": "azp / appid",
+        "definition": "Client application ID trong Entra v2/v1 tương ứng."
+      },
+      {
+        "term": "App registration",
+        "definition": "Application object mô tả app, resource, scopes và cấu hình đăng nhập."
+      },
+      {
+        "term": "Service principal",
+        "definition": "Instance của application trong tenant; liên quan enterprise application."
+      },
+      {
+        "term": "MSAL",
+        "definition": "Microsoft Authentication Library để client lấy và quản lý tokens."
+      },
+      {
+        "term": "Authority",
+        "definition": "Định danh/địa chỉ cấu hình cho authorization server/tenant hoặc policy."
+      },
+      {
+        "term": "OIDC metadata",
+        "definition": "Discovery document chứa issuer và các endpoints theo provider."
+      },
+      {
+        "term": "JWK / JWKS",
+        "definition": "Biểu diễn key JSON / tập keys JSON, dùng public signing keys cho verifier."
+      },
+      {
+        "term": "kid",
+        "definition": "Key identifier hỗ trợ lựa chọn key, không tự chứng minh trust."
+      },
+      {
+        "term": "Key rotation",
+        "definition": "Thay signing keys theo vòng đời, cần discovery/cache policy hỗ trợ."
+      },
+      {
+        "term": "OBO",
+        "definition": "On-Behalf-Of: API lấy token downstream thay mặt user theo flow hỗ trợ."
+      },
+      {
+        "term": "Client credentials",
+        "definition": "Flow dùng application identity, không có user tương tác."
+      },
+      {
+        "term": "BFF",
+        "definition": "Backend for Frontend; có thể giữ tokens server-side và dùng browser session cookie."
+      },
+      {
+        "term": "Account linking",
+        "definition": "Gắn external identity đã xác minh vào user nội bộ hiện có."
+      },
+      {
+        "term": "BOLA / IDOR",
+        "definition": "Thiếu kiểm soát quyền trên object khiến user truy cập dữ liệu ngoài phạm vi."
+      },
+      {
+        "term": "CORS",
+        "definition": "Chính sách browser cho cross-origin requests; không phải authentication."
+      },
+      {
+        "term": "XSS",
+        "definition": "Mã attacker chạy trong context ứng dụng browser."
+      },
+      {
+        "term": "CSRF",
+        "definition": "Lạm dụng credential tự gửi của browser để tạo request không được user chủ động cho phép."
+      },
+      {
+        "term": "SSO",
+        "definition": "Single sign-on: tận dụng phiên xác thực để truy cập ứng dụng theo policy, không phải dùng một token cho mọi API."
+      },
+      {
+        "term": "Entra workforce",
+        "definition": "Identity tenant cho nhân viên/tổ chức và các resource liên quan."
+      },
+      {
+        "term": "Azure AD B2C",
+        "definition": "Sản phẩm identity khách hàng với local/federated identities và user flows/custom policies; không đồng nghĩa workforce."
+      }
+    ],
+    "sample_tokens": [
+      {
+        "id": "entra-v2-user-access-example",
+        "title": "Payload delegated access token Entra v2 cho API riêng",
+        "kind": "illustrative-decoded-payload",
+        "is_real_token": false,
+        "header": {
+          "typ": "JWT",
+          "alg": "RS256",
+          "kid": "illustrative-key-id"
+        },
+        "payload": {
+          "ver": "2.0",
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "22222222-2222-2222-2222-222222222222",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "33333333-3333-3333-3333-333333333333",
+          "sub": "illustrative-pairwise-subject-not-a-real-user",
+          "azp": "44444444-4444-4444-4444-444444444444",
+          "scp": "access_as_user",
+          "name": "Demo User",
+          "preferred_username": "demo@company.example",
+          "iat": 1794902400,
+          "nbf": 1794902400,
+          "exp": 1794906000
+        },
+        "notes": [
+          "Không có chữ ký thật; không dùng mẫu này để gọi API.",
+          "IDs, user và thời gian chỉ minh họa; không có credentials thật.",
+          "name/preferred_username minh họa khi được phát hành; không mặc định luôn tồn tại.",
+          "roles/groups/email không có trong mẫu vì phụ thuộc cấu hình và mục tiêu authorization."
+        ]
+      }
+    ],
+    "study_plan": [
+      {
+        "session": 1,
+        "title": "Nền tảng JWT và giao thức",
+        "section_orders": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "estimated_minutes": 120,
+        "practice": "Giải thích bằng lời iss/aud/azp, decode vs verify, code vs tokens và PKCE."
+      },
+      {
+        "session": 2,
+        "title": "Entra và cấu hình resource",
+        "section_orders": [
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17
+        ],
+        "estimated_minutes": 120,
+        "practice": "Lập bảng registration/callback/scopes và giải payload giả định; bài tập 1–4."
+      },
+      {
+        "session": 3,
+        "title": "Triển khai và user legacy",
+        "section_orders": [
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24
+        ],
+        "estimated_minutes": 120,
+        "practice": "Đọc verifier/MSAL sample, thiết kế account linking, CurrentUser và lifecycle; bài tập 5–10."
+      },
+      {
+        "session": 4,
+        "title": "Debug, kiểm thử và phỏng vấn",
+        "section_orders": [
+          25,
+          26,
+          27,
+          28,
+          29,
+          30
+        ],
+        "estimated_minutes": 120,
+        "practice": "Làm bài tập 11–12, trắc nghiệm và trả lời câu hỏi theo mức độ."
+      }
+    ],
+    "rendering_notes": {
+      "language": "vi-VN",
+      "compatibility": "Giữ root schema_version/course/chapter và cấu trúc sections/questions/exercises/quiz/references như mẫu 01-osi-tcpip.json. Thêm các trường tùy chọn metadata/glossary/study_plan/sample_tokens/rendering_notes.",
+      "markdown": "content_md và answer_md dùng Markdown, bảng GFM và fenced code bằng ba dấu ngã (~~~), tương đương fenced code bằng backticks.",
+      "diagrams": "chapter.diagrams là dictionary theo diagram_ref. Mỗi diagram có description, format=mermaid và code. Sơ đồ cũng được nhúng trong content_md để có fallback.",
+      "question_links": "section.question_ids trỏ tới chapter.questions[].id. Có thể filter difficulty/type/tags và ẩn/hiện answer_short, answer_md.",
+      "quiz": "options là mảng {id,text}; correct_option_id trỏ tới id trong cùng câu. Nên ẩn đáp án trước khi user trả lời.",
+      "safety": "Không tự chạy code trong Markdown. Sanitize nội dung HTML/Markdown; không yêu cầu học viên dán access token production vào web công khai.",
+      "scope": "Chỉ là dataset học tập, không phải website đã được tạo, hệ thống auth đã tích hợp hoặc app registration thật."
+    },
+    "metadata": {
+      "content_version": "1.0.0",
+      "authored_on": "2026-11-17",
+      "last_fact_reviewed_on": "2026-11-17",
+      "primary_scenario": "Entra workforce single-tenant public-cloud v2 delegated access tokens; SPA/MSAL → API → legacy app DB.",
+      "examples_status": "Ví dụ code học tập; chưa tích hợp hoặc chạy end-to-end với tenant, app registration hay credentials của người dùng.",
+      "example_domains": "example.com và company.example là domain minh họa.",
+      "source_sample": "01-osi-tcpip.json do người dùng cung cấp; dùng làm mẫu cấu trúc, không sao chép nội dung networking.",
+      "statistics": {
+        "section_count": 30,
+        "interview_question_count": 80,
+        "exercise_count": 12,
+        "quiz_question_count": 32,
+        "diagram_count": 8,
+        "glossary_term_count": 57,
+        "reference_count": 22
+      }
+    }
+  }
+}

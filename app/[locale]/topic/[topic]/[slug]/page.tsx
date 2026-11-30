@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronRight, ChevronLeft } from "lucide-react";
+import GithubSlugger from "github-slugger";
 import { locales, topics, topicMap, type Locale, type TopicId } from "@/lib/navigation";
 import { getLesson, getLessonSlugs, getAdjacentLessons } from "@/lib/content";
 import { getMessages, t } from "@/lib/i18n";
@@ -23,26 +24,18 @@ export function generateStaticParams() {
 
 function extractToc(md: string): TocItem[] {
   const out: TocItem[] = [];
-  const seen = new Set<string>();
-  const lines = md.split("\n");
+  // Same slugger as rehype-slug, so ids match the rendered headings (including accented text).
+  const slugger = new GithubSlugger();
   let inCode = false;
-  for (const line of lines) {
+  for (const line of md.split("\n")) {
     if (line.trim().startsWith("```")) { inCode = !inCode; continue; }
     if (inCode) continue;
-    const m = /^(#{2,4})\s+(.+?)\s*$/.exec(line);
+    const m = /^(#{1,4})\s+(.+?)\s*$/.exec(line);
     if (!m) continue;
-    const depth = m[1].length - 1;
     const text = m[2].replace(/[*_`]/g, "").trim();
-    let id = text.toLowerCase()
-      .replace(/[^\w\s-]/g, "")
-      .trim()
-      .replace(/\s+/g, "-");
-    if (!id) continue;
-    let unique = id;
-    let i = 1;
-    while (seen.has(unique)) unique = `${id}-${i++}`;
-    seen.add(unique);
-    out.push({ id: unique, text, depth });
+    const id = slugger.slug(text);
+    if (m[1].length === 1 || !text) continue;
+    out.push({ id, text, depth: m[1].length - 1 });
   }
   return out;
 }

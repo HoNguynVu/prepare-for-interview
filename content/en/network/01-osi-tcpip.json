@@ -1,0 +1,1571 @@
+{
+  "schema_version": "1.0",
+  "course": {
+    "id": "network-interview",
+    "title": "Networking for Backend Interviews",
+    "description": "Computer networking knowledge needed for Backend Intern / Junior Developer interviews, tied to real-world ASP.NET Core and Azure.",
+    "planned_chapters": [
+      {
+        "order": 1,
+        "id": "network-01",
+        "title": "The OSI and TCP/IP Models"
+      },
+      {
+        "order": 2,
+        "id": "network-02",
+        "title": "IP, Subnet, NAT and Port"
+      },
+      {
+        "order": 3,
+        "id": "network-03",
+        "title": "TCP and UDP"
+      },
+      {
+        "order": 4,
+        "id": "network-04",
+        "title": "DNS"
+      },
+      {
+        "order": 5,
+        "id": "network-05",
+        "title": "HTTP"
+      },
+      {
+        "order": 6,
+        "id": "network-06",
+        "title": "HTTPS and TLS"
+      },
+      {
+        "order": 7,
+        "id": "network-07",
+        "title": "What Happens When You Type a URL and Press Enter"
+      },
+      {
+        "order": 8,
+        "id": "network-08",
+        "title": "REST, WebSocket, SSE, gRPC"
+      },
+      {
+        "order": 9,
+        "id": "network-09",
+        "title": "Cookie, Session, JWT, CORS, OAuth2/OIDC"
+      },
+      {
+        "order": 10,
+        "id": "network-10",
+        "title": "Load Balancer, Reverse Proxy, CDN, Caching"
+      }
+    ]
+  },
+  "chapter": {
+    "id": "network-01",
+    "order": 1,
+    "slug": "osi-tcp-ip",
+    "title": "The OSI and TCP/IP Models",
+    "subtitle": "The foundation of every networking question: which layer is this happening at?",
+    "level": "beginner-intermediate",
+    "estimated_study_minutes": 90,
+    "learning_objectives": [
+      "Explain why networking is divided into layers.",
+      "State the role, data unit, protocols, and devices of each OSI layer.",
+      "Map the 7 OSI layers onto the 4 TCP/IP layers.",
+      "Describe encapsulation and decapsulation using a real request.",
+      "Know which information changes and which stays the same as a packet travels across the network.",
+      "Use the layered model to narrow down and debug connectivity problems."
+    ],
+    "sections": [
+      {
+        "id": "s1-why-layers",
+        "order": 1,
+        "title": "Why divide networking into layers?",
+        "type": "theory",
+        "content_md": "Imagine you send a gift from Ho Chi Minh City to Hanoi. You only need to write the card and wrap the gift; you don't need to know which truck the post office loads it onto or which route the truck takes. Each party handles only its own job and communicates with the next one through a clear interface: a package with an address on it.\n\nComputer networks work the same way. Each layer has one job and only talks to the layer directly above and below it. This is the same principle as separating Controller, Service, and Repository when writing a backend.",
+        "key_points": [
+          "**Separation of concerns:** ASP.NET code sends an HTTP response without needing to know whether the data travels over fiber or Wi-Fi.",
+          "**Independent replacement:** switching from Wi-Fi to 5G requires no application changes; switching from HTTP/1.1 to HTTP/2 doesn't require routers to know about it.",
+          "**Layer-by-layer debugging:** narrow down a problem step by step: is the cable plugged in, is there an IP yet, is the port open, is the application returning an error?"
+        ],
+        "analogy": "Sending a parcel: the sender only cares about the contents and the address; the post office handles the transport.",
+        "question_ids": [
+          "q-net01-001",
+          "q-net01-030",
+          "q-net01-027"
+        ]
+      },
+      {
+        "id": "s2-layer-7",
+        "order": 2,
+        "title": "Layer 7: Application",
+        "type": "layer",
+        "layer": {
+          "osi_number": 7,
+          "osi_name": "Application",
+          "vi_name": "Application",
+          "tcpip_layer": "Application",
+          "pdu": "Data / Message",
+          "addressing": "URL, hostname, header",
+          "protocols": [
+            "HTTP",
+            "HTTPS",
+            "DNS",
+            "SMTP",
+            "IMAP",
+            "FTP",
+            "SSH",
+            "WebSocket"
+          ],
+          "devices": [
+            "Load balancer L7",
+            "Reverse proxy",
+            "WAF",
+            "API Gateway"
+          ]
+        },
+        "content_md": "Layer 7 provides the **protocols** that applications use to communicate over the network. Note: this layer is **not** the application itself (Chrome, your app) but the protocol the application uses.",
+        "examples": [
+          "An admin clicks 'Send notification', and the frontend creates a `POST /api/messages` request with the `Authorization` and `Content-Type: application/json` headers and a JSON body. That entire request is layer 7 data."
+        ],
+        "common_errors": [
+          "Wrong endpoint (404)",
+          "Missing or expired token (401)",
+          "Insufficient permissions (403)",
+          "Malformed body (400)",
+          "Exception in server code (500)"
+        ],
+        "backend_relevance": "Most of the errors a backend developer handles every day live at this layer.",
+        "question_ids": [
+          "q-net01-002"
+        ]
+      },
+      {
+        "id": "s3-layer-6",
+        "order": 3,
+        "title": "Layer 6: Presentation",
+        "type": "layer",
+        "layer": {
+          "osi_number": 6,
+          "osi_name": "Presentation",
+          "vi_name": "Presentation",
+          "tcpip_layer": "Application",
+          "pdu": "Data",
+          "addressing": "None",
+          "protocols": [
+            "TLS (debated)",
+            "UTF-8",
+            "JSON",
+            "XML",
+            "gzip"
+          ],
+          "devices": []
+        },
+        "content_md": "Ensures that data produced by the sender can be **understood** by the receiver. It covers three jobs: data formatting and conversion (encoding), encryption and decryption, and compression and decompression.",
+        "examples": [
+          "The title 'Khuyến mãi' (Vietnamese for 'Promotion') must be encoded correctly as UTF-8; otherwise the receiver sees garbled characters like 'Khuyáº¿n'.",
+          "The server returns `Content-Encoding: gzip` to compress the data."
+        ],
+        "common_errors": [
+          "Garbled Vietnamese text caused by the wrong charset",
+          "JSON deserialization errors, e.g. the client sends the date `15/10/2026` while the server expects ISO `2026-10-15`"
+        ],
+        "question_ids": [
+          "q-net01-003"
+        ]
+      },
+      {
+        "id": "s4-layer-5",
+        "order": 4,
+        "title": "Layer 5: Session",
+        "type": "layer",
+        "layer": {
+          "osi_number": 5,
+          "osi_name": "Session",
+          "vi_name": "Session",
+          "tcpip_layer": "Application",
+          "pdu": "Data",
+          "addressing": "None",
+          "protocols": [
+            "Merged into the Application layer in practice"
+          ],
+          "devices": []
+        },
+        "content_md": "Establishes, maintains, and terminates a communication session between two parties, including synchronization and recovery after an interruption.\n\n**Easy to confuse:** a web login session (a session ID in a cookie, `HttpContext.Session`) is an **application** concept that belongs to layer 7, not OSI layer 5.",
+        "examples": [
+          "A WebSocket connection stays open for as long as the admin uses the dashboard.",
+          "A video call maintains its session and reconnects when the network is flaky."
+        ],
+        "common_errors": [],
+        "question_ids": [
+          "q-net01-004"
+        ]
+      },
+      {
+        "id": "s5-layer-4",
+        "order": 5,
+        "title": "Layer 4: Transport",
+        "type": "layer",
+        "layer": {
+          "osi_number": 4,
+          "osi_name": "Transport",
+          "vi_name": "Transport",
+          "tcpip_layer": "Transport",
+          "pdu": "Segment (TCP) / Datagram (UDP)",
+          "addressing": "Port",
+          "protocols": [
+            "TCP",
+            "UDP",
+            "QUIC (runs over UDP)"
+          ],
+          "devices": [
+            "Load balancer L4",
+            "Firewall (IP + port)"
+          ]
+        },
+        "content_md": "Delivers data to the **right application** on the destination machine using **ports**; depending on the protocol, it also ensures reliability.\n\n**Key idea:** layer 3 gets the packet to the right **machine**, layer 4 gets it to the right **program**. One server can run an API (443), SQL Server (1433), and Redis (6379) at the same time; port numbers let the operating system hand the data to the right place.\n\nA TCP connection is uniquely identified by the **5-tuple**: source IP, source port, destination IP, destination port, protocol.",
+        "examples": [
+          "The admin's request has destination port 443 and a source port that is an ephemeral port chosen by the operating system, e.g. 52341."
+        ],
+        "common_errors": [
+          "`Connection refused`: the machine exists but no process is listening on that port",
+          "`Connection timed out`: usually caused by a firewall blocking the traffic or a wrong IP",
+          "Socket exhaustion when creating `new HttpClient()` for every request (use `IHttpClientFactory` instead)"
+        ],
+        "question_ids": [
+          "q-net01-005",
+          "q-net01-006",
+          "q-net01-034",
+          "q-net01-035",
+          "q-net01-028",
+          "q-net01-029"
+        ]
+      },
+      {
+        "id": "s6-layer-3",
+        "order": 6,
+        "title": "Layer 3: Network",
+        "type": "layer",
+        "layer": {
+          "osi_number": 3,
+          "osi_name": "Network",
+          "vi_name": "Network",
+          "tcpip_layer": "Internet",
+          "pdu": "Packet",
+          "addressing": "IP address",
+          "protocols": [
+            "IPv4",
+            "IPv6",
+            "ICMP",
+            "IPsec"
+          ],
+          "devices": [
+            "Router",
+            "Layer 3 firewall"
+          ]
+        },
+        "content_md": "Logical addressing (**IP**) and **routing**: choosing the path for a packet across multiple different networks.\n\nThe **TTL (Time To Live)** in the IP header decreases by 1 at every router; when it reaches 0 the packet is discarded, which prevents packets from looping forever when routing is broken. This TTL is different from DNS TTL.",
+        "examples": [
+          "A packet from a laptop in Ho Chi Minh City to an Azure server in Singapore passes through dozens of routers; each router reads the destination IP to choose the next hop. The `tracert` / `traceroute` command shows each hop."
+        ],
+        "common_errors": [
+          "Wrong IP",
+          "No route to the destination network",
+          "Ping fails (but this may just be because ICMP is blocked)"
+        ],
+        "question_ids": [
+          "q-net01-007",
+          "q-net01-036",
+          "q-net01-022",
+          "q-net01-023",
+          "q-net01-037"
+        ]
+      },
+      {
+        "id": "s7-layer-2",
+        "order": 7,
+        "title": "Layer 2: Data Link",
+        "type": "layer",
+        "layer": {
+          "osi_number": 2,
+          "osi_name": "Data Link",
+          "vi_name": "Data Link",
+          "tcpip_layer": "Link",
+          "pdu": "Frame",
+          "addressing": "MAC address",
+          "protocols": [
+            "Ethernet",
+            "Wi-Fi (802.11)",
+            "ARP",
+            "VLAN (802.1Q)"
+          ],
+          "devices": [
+            "Switch",
+            "Bridge",
+            "Access point"
+          ]
+        },
+        "content_md": "Transfers data between two devices **on the same local network** using **MAC** addresses, with frame error checking (FCS).\n\n**The most important point:** the MAC **changes at every hop**, while the destination IP **stays the same** from end to end (the source IP changes when passing through NAT). Like a parcel: the final recipient's address on the box never changes, but each truck leg only carries it to the next station.",
+        "examples": [
+          "The laptop uses **ARP** to ask 'Who has IP 192.168.1.1?' to get the home router's MAC, then builds a frame addressed to that MAC."
+        ],
+        "common_errors": [
+          "IP conflict on the LAN",
+          "A faulty cable causes many corrupted frames (bad FCS)"
+        ],
+        "question_ids": [
+          "q-net01-008",
+          "q-net01-009",
+          "q-net01-021",
+          "q-net01-040"
+        ]
+      },
+      {
+        "id": "s8-layer-1",
+        "order": 8,
+        "title": "Layer 1: Physical",
+        "type": "layer",
+        "layer": {
+          "osi_number": 1,
+          "osi_name": "Physical",
+          "vi_name": "Physical",
+          "tcpip_layer": "Link",
+          "pdu": "Bit",
+          "addressing": "None",
+          "protocols": [
+            "Electrical signals (copper cable)",
+            "Light (fiber optic)",
+            "Radio waves (Wi-Fi)"
+          ],
+          "devices": [
+            "Cable",
+            "Hub",
+            "Repeater",
+            "Physical part of the network card"
+          ]
+        },
+        "content_md": "Transmits the **bits** 0 and 1 as real signals: electricity, light, or radio waves.",
+        "examples": [
+          "A cut undersea fiber cable makes the Vietnamese Internet slow when accessing overseas servers. This is a layer 1 incident that no line of code can fix, which is why critical systems are often deployed across multiple regions."
+        ],
+        "common_errors": [
+          "Unplugged cable",
+          "Weak Wi-Fi signal",
+          "Cut fiber cable"
+        ],
+        "question_ids": [
+          "q-net01-010"
+        ]
+      },
+      {
+        "id": "s9-tcpip",
+        "order": 9,
+        "title": "The TCP/IP model and how it maps to OSI",
+        "type": "theory",
+        "content_md": "OSI is a **theoretical** model used for teaching and for a shared vocabulary. The real Internet runs on **TCP/IP**, which has 4 layers:\n\n**Application** (merges layers 5, 6, 7): HTTP, DNS, TLS. **Transport** (layer 4): TCP, UDP. **Internet** (layer 3): IP, ICMP. **Link / Network Access** (merges layers 1, 2): Ethernet, Wi-Fi.\n\nSome textbooks use a 5-layer model (splitting Link into Data Link and Physical).",
+        "key_points": [
+          "OSI is the industry's common language: L4 load balancer, L7 load balancer, layer 3/4 DDoS.",
+          "TCP/IP is the model actually implemented in practice."
+        ],
+        "question_ids": [
+          "q-net01-011",
+          "q-net01-024"
+        ]
+      },
+      {
+        "id": "s10-encapsulation",
+        "order": 10,
+        "title": "Encapsulation: a running example",
+        "type": "walkthrough",
+        "content_md": "When **sending**, data moves from top to bottom and each layer **adds its own header**. When **receiving**, each layer **strips its own header**, reads the information, then passes the rest up to the layer above.\n\nScenario: an admin clicks 'Send notification', and the frontend calls `POST https://api.six-app.com/api/messages` (a hypothetical domain).",
+        "diagram_ref": "encapsulation",
+        "walkthrough": {
+          "send_steps": [
+            {
+              "layer": "Layer 7",
+              "action_md": "The browser builds an HTTP request: `POST /api/messages HTTP/1.1`, the `Host` header, `Authorization: Bearer <token>`, `Content-Type: application/json`, and a JSON body. Before that, DNS has already resolved the domain name to an IP, e.g. `20.40.1.5`."
+            },
+            {
+              "layer": "Layer 6 / TLS",
+              "action_md": "The entire request is encrypted. Routers along the path cannot read the token or the content."
+            },
+            {
+              "layer": "Layer 4",
+              "action_md": "Adds the **TCP header**: source port `52341`, destination port `443`, sequence number, checksum. Large data is split into multiple segments."
+            },
+            {
+              "layer": "Layer 3",
+              "action_md": "Adds the **IP header**: source IP `192.168.1.20` (private), destination IP `20.40.1.5`, TTL `64`."
+            },
+            {
+              "layer": "Layer 2",
+              "action_md": "Uses ARP to find the home router's MAC. Adds the **Ethernet/Wi-Fi header** (source MAC is the laptop, destination MAC is the router) and the **FCS** at the end."
+            },
+            {
+              "layer": "Layer 1",
+              "action_md": "Converts the frame into Wi-Fi radio signals."
+            }
+          ],
+          "in_transit_md": "The home router strips layer 2, reads the destination IP at layer 3, performs **NAT** (replaces the private source IP with a public IP), and builds a **new** frame with new MAC addresses. Each subsequent router repeats this: strip layer 2, read layer 3, decrement the TTL, build a new layer 2 frame. Routers never need to look up at layer 4 or 7.",
+          "receive_steps": [
+            {
+              "layer": "Layer 1",
+              "action_md": "The network card receives the signal."
+            },
+            {
+              "layer": "Layer 2",
+              "action_md": "Checks the FCS and the destination MAC."
+            },
+            {
+              "layer": "Layer 3",
+              "action_md": "Confirms the destination IP is its own."
+            },
+            {
+              "layer": "Layer 4",
+              "action_md": "Sees port 443 and hands the data to the listening process (Kestrel or a load balancer)."
+            },
+            {
+              "layer": "TLS",
+              "action_md": "Decrypts the data."
+            },
+            {
+              "layer": "Layer 7",
+              "action_md": "ASP.NET reads the HTTP request and routes it to a controller. Only now does your code run."
+            }
+          ],
+          "what_changes": [
+            {
+              "field": "Source / destination MAC",
+              "behavior": "Changes at every hop"
+            },
+            {
+              "field": "TTL",
+              "behavior": "Decremented by 1 at each router"
+            },
+            {
+              "field": "Source IP",
+              "behavior": "Changes when passing through NAT"
+            },
+            {
+              "field": "Destination IP",
+              "behavior": "Stays the same (unless a proxy / load balancer creates a new connection)"
+            },
+            {
+              "field": "Destination port",
+              "behavior": "Stays the same (except for a proxy / load balancer)"
+            },
+            {
+              "field": "Layer 7 data",
+              "behavior": "Stays the same"
+            }
+          ]
+        },
+        "question_ids": [
+          "q-net01-012",
+          "q-net01-013",
+          "q-net01-025",
+          "q-net01-031"
+        ]
+      },
+      {
+        "id": "s11-devices-cloud",
+        "order": 11,
+        "title": "Devices and services by layer (tied to Azure)",
+        "type": "theory",
+        "content_md": "**Network Security Group (NSG)** filters by IP and port: a layer 3–4 firewall that cannot read URLs.\n\n**Azure Load Balancer** is a **layer 4** load balancer: it distributes load by IP and port, which is fast but doesn't understand HTTP.\n\n**Azure Application Gateway and Azure Front Door** operate at **layer 7**: they route by URL path or hostname, handle TLS, and can enable a **WAF** to block SQL Injection and XSS.",
+        "question_ids": [
+          "q-net01-014",
+          "q-net01-015",
+          "q-net01-016",
+          "q-net01-026",
+          "q-net01-038",
+          "q-net01-039"
+        ]
+      },
+      {
+        "id": "s12-debug",
+        "order": 12,
+        "title": "Debugging by layer: real-world scenarios",
+        "type": "practice",
+        "content_md": "Principle: read the error message to guess which **layer** is causing the problem, then rule out layers one by one (from the bottom up, or from the top down if you already have error information).",
+        "error_to_layer_map": [
+          {
+            "symptom": "There is an HTTP status code (400, 401, 500...)",
+            "layer": "Layer 7",
+            "meaning": "The lower layers are working; check the application and request logs."
+          },
+          {
+            "symptom": "ERR_NAME_NOT_RESOLVED",
+            "layer": "DNS (layer 7)",
+            "meaning": "The domain name cannot be resolved."
+          },
+          {
+            "symptom": "ERR_CONNECTION_REFUSED",
+            "layer": "Layer 4",
+            "meaning": "The packet reaches the destination machine but no process is listening on that port."
+          },
+          {
+            "symptom": "ERR_CONNECTION_TIMED_OUT",
+            "layer": "Layer 3–4",
+            "meaning": "No response; suspect a firewall or a wrong IP."
+          },
+          {
+            "symptom": "ERR_CERT_DATE_INVALID",
+            "layer": "TLS",
+            "meaning": "The certificate has expired."
+          }
+        ],
+        "question_ids": [
+          "q-net01-017",
+          "q-net01-018",
+          "q-net01-019",
+          "q-net01-020",
+          "q-net01-032",
+          "q-net01-033"
+        ]
+      }
+    ],
+    "summary_table": {
+      "columns": [
+        "Layer",
+        "Name",
+        "Data unit",
+        "Address / key information",
+        "Protocols",
+        "Devices"
+      ],
+      "rows": [
+        [
+          "7",
+          "Application",
+          "Data / Message",
+          "URL, header",
+          "HTTP, DNS, SMTP, SSH",
+          "L7 load balancer, WAF"
+        ],
+        [
+          "6",
+          "Presentation",
+          "Data",
+          "Encoding",
+          "(TLS*), JSON, UTF-8, gzip",
+          ""
+        ],
+        [
+          "5",
+          "Session",
+          "Data",
+          "Session",
+          "(merged into layer 7 in practice)",
+          ""
+        ],
+        [
+          "4",
+          "Transport",
+          "Segment / Datagram",
+          "Port",
+          "TCP, UDP",
+          "L4 load balancer, firewall"
+        ],
+        [
+          "3",
+          "Network",
+          "Packet",
+          "IP",
+          "IP, ICMP",
+          "Router"
+        ],
+        [
+          "2",
+          "Data Link",
+          "Frame",
+          "MAC",
+          "Ethernet, Wi-Fi, ARP",
+          "Switch"
+        ],
+        [
+          "1",
+          "Physical",
+          "Bit",
+          "",
+          "Cables, radio waves",
+          "Hub, cable"
+        ]
+      ],
+      "footnote": "*The position of TLS is debated: its function is close to layer 6, but in practice it sits between TCP and HTTP."
+    },
+    "mnemonics": [
+      {
+        "purpose": "The 7 OSI layers from bottom to top (1 → 7)",
+        "text": "Please Do Not Throw Sausage Pizza Away",
+        "mapping": "Physical, Data Link, Network, Transport, Session, Presentation, Application"
+      },
+      {
+        "purpose": "Data units from layer 4 down to layer 1",
+        "text": "Some People Fear Birthdays",
+        "mapping": "Segment, Packet, Frame, Bit"
+      }
+    ],
+    "header_sizes": [
+      {
+        "header": "Ethernet header",
+        "size": "14 bytes (+ 4 bytes FCS at the end)"
+      },
+      {
+        "header": "IPv4 header",
+        "size": "At least 20 bytes"
+      },
+      {
+        "header": "IPv6 header",
+        "size": "Fixed 40 bytes"
+      },
+      {
+        "header": "TCP header",
+        "size": "At least 20 bytes"
+      },
+      {
+        "header": "UDP header",
+        "size": "8 byte"
+      }
+    ],
+    "diagrams": {
+      "encapsulation": {
+        "description": "Encapsulation across the 4 TCP/IP layers. Each row is a layer, with blocks arranged from left to right.",
+        "rows": [
+          {
+            "layer": "Application",
+            "pdu": "Message",
+            "blocks": [
+              {
+                "label": "HTTP request",
+                "role": "data"
+              }
+            ]
+          },
+          {
+            "layer": "Transport",
+            "pdu": "Segment",
+            "blocks": [
+              {
+                "label": "TCP hdr",
+                "role": "header"
+              },
+              {
+                "label": "HTTP request",
+                "role": "data"
+              }
+            ]
+          },
+          {
+            "layer": "Network",
+            "pdu": "Packet",
+            "blocks": [
+              {
+                "label": "IP hdr",
+                "role": "header"
+              },
+              {
+                "label": "TCP hdr",
+                "role": "header"
+              },
+              {
+                "label": "HTTP request",
+                "role": "data"
+              }
+            ]
+          },
+          {
+            "layer": "Link",
+            "pdu": "Frame",
+            "blocks": [
+              {
+                "label": "Eth hdr",
+                "role": "header"
+              },
+              {
+                "label": "IP hdr",
+                "role": "header"
+              },
+              {
+                "label": "TCP hdr",
+                "role": "header"
+              },
+              {
+                "label": "HTTP request",
+                "role": "data"
+              },
+              {
+                "label": "FCS",
+                "role": "header"
+              }
+            ]
+          }
+        ],
+        "legend": {
+          "header": "Header of each layer",
+          "data": "Application data stays unchanged"
+        }
+      }
+    },
+    "questions": [
+      {
+        "id": "q-net01-001",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "osi",
+          "layering"
+        ],
+        "question": "Why do we need a layered model in networking?",
+        "answer_short": "To separate concerns, replace each layer independently, and debug layer by layer.",
+        "answer_md": "Three reasons: (1) **separation of concerns**: each layer handles one job and communicates with the adjacent layer through a clear interface; (2) **independent replacement**: switching from Wi-Fi to 5G requires no application changes; (3) **layer-by-layer debugging**: narrow down a problem step by step. You can compare it to the Controller, Service, Repository architecture in a backend.",
+        "follow_ups": [
+          "What are the drawbacks of layering? (header overhead, cross-layer optimization is sometimes harder)"
+        ]
+      },
+      {
+        "id": "q-net01-002",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "dns",
+          "layer-7",
+          "layer-4"
+        ],
+        "question": "Which layer does DNS belong to? Which lower-layer protocol does it use?",
+        "answer_short": "Layer 7, running on UDP port 53 (switching to TCP for large responses).",
+        "answer_md": "DNS is a layer 7 (Application) protocol that runs on **UDP port 53** at layer 4, and uses **TCP** for large responses or for zone transfers between DNS servers. Key point: a layer 7 protocol always relies on a layer 4 protocol beneath it.",
+        "follow_ups": [
+          "Why does DNS prefer UDP?"
+        ]
+      },
+      {
+        "id": "q-net01-003",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "medium",
+        "tags": [
+          "tls",
+          "layer-6",
+          "osi"
+        ],
+        "question": "Which layer of the OSI model does TLS belong to?",
+        "answer_short": "It doesn't fit neatly into one layer: its function is close to layer 6 and its position is between TCP and HTTP; in TCP/IP it belongs to Application.",
+        "answer_md": "TLS doesn't fit exactly into any single OSI layer. By **function** (encryption) it is close to layer 6; by **position** it sits between TCP (layer 4) and HTTP (layer 7). In the TCP/IP model, TLS is considered part of the Application layer, running on top of TCP. Interviewers ask this to see whether you understand that **OSI is only a theoretical model**.",
+        "follow_ups": [
+          "So at which layer does HTTPS differ from HTTP?"
+        ]
+      },
+      {
+        "id": "q-net01-004",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "easy",
+        "tags": [
+          "session",
+          "layer-5",
+          "aspnet"
+        ],
+        "question": "Is a login session in ASP.NET an OSI layer 5 session?",
+        "answer_short": "No, it is state managed by the application and belongs to layer 7.",
+        "answer_md": "No. A login session (a session ID in a cookie, `HttpContext.Session`) is state managed by the **application** and belongs to layer 7. In practice, layers 5 and 6 don't exist as separate layers; their functions are merged into the TCP/IP Application layer.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net01-005",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "port",
+          "layer-4",
+          "tcp"
+        ],
+        "question": "A web server has only one port 443, so how can it serve thousands of clients at once?",
+        "answer_short": "Because a connection is identified by the 5-tuple (source IP, source port, destination IP, destination port, protocol), not just the destination port.",
+        "answer_md": "A TCP connection is identified by the **5-tuple**: source IP, source port, destination IP, destination port, protocol. Each client has a different source IP and source port, so thousands of connections to the same port 443 can still be told apart.",
+        "follow_ups": [
+          "What is an ephemeral port?",
+          "Where does the practical limit on a server's number of connections lie? (file descriptors, RAM, CPU)"
+        ]
+      },
+      {
+        "id": "q-net01-006",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "debug",
+          "layer-4",
+          "firewall"
+        ],
+        "question": "How do `Connection refused` and `Connection timed out` differ?",
+        "answer_short": "Refused: the packet reaches the destination machine but nobody is listening on the port. Timed out: no response, usually because of a firewall or a wrong IP.",
+        "answer_md": "**Refused**: the packet **did reach** the destination machine, which replied with an RST packet saying no process is listening on that port, so check whether the app is running and bound to the right port. **Timed out**: **no response is received**, usually because a firewall / security group silently drops the packets, or the IP is wrong; check the network configuration.",
+        "follow_ups": [
+          "What command do you use to check whether a port is open? (`Test-NetConnection host -Port 443`, `curl -v`, `nc -vz`)"
+        ]
+      },
+      {
+        "id": "q-net01-007",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "medium",
+        "tags": [
+          "ping",
+          "icmp",
+          "layer-3"
+        ],
+        "question": "Which layer does `ping` work at? If ping fails, is the server necessarily down?",
+        "answer_short": "ICMP, layer 3. Not necessarily, because many servers and clouds block ICMP.",
+        "answer_md": "Ping uses **ICMP**, at layer 3. A failed ping doesn't mean the server is down, because many servers and clouds (including Azure by default) block ICMP. Conversely, a successful ping doesn't prove the website is working, because ping doesn't test layers 4 and 7. To check the website, use `curl` or `Test-NetConnection host -Port 443`.",
+        "follow_ups": [
+          "How does traceroute work? (incrementing TTL and ICMP Time Exceeded messages)"
+        ]
+      },
+      {
+        "id": "q-net01-008",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "mac",
+          "ip",
+          "layer-2",
+          "layer-3"
+        ],
+        "question": "We already have IP, so why do we still need MAC?",
+        "answer_short": "IP is a logical address for routing to the final destination; MAC is a hardware address for delivering to the next device on the local network.",
+        "answer_md": "IP is a **logical** address for routing across networks; it says where the packet ultimately needs to go. MAC is a **hardware** address for handing the frame directly to the next device on the local network. A router uses the IP to choose the next hop, then uses the MAC to deliver the frame to the device at that hop.",
+        "follow_ups": [
+          "How does a machine learn the router's MAC? (ARP)"
+        ]
+      },
+      {
+        "id": "q-net01-009",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "switch",
+          "router",
+          "devices"
+        ],
+        "question": "How does a switch differ from a router?",
+        "answer_short": "A layer 2 switch forwards frames within one LAN by MAC; a layer 3 router forwards packets between networks by IP.",
+        "answer_md": "A **switch** (layer 2) forwards frames **within a single LAN** based on MAC. A **router** (layer 3) forwards packets **between different networks** based on IP. For example: the machines in an office are connected to each other through a switch; the office connects to the Internet through a router.",
+        "follow_ups": [
+          "What is a layer 3 switch?"
+        ]
+      },
+      {
+        "id": "q-net01-010",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "hub",
+          "switch",
+          "layer-1"
+        ],
+        "question": "How does a hub differ from a switch?",
+        "answer_short": "A hub (layer 1) broadcasts to every port; a switch (layer 2) learns MACs and sends only to the right port.",
+        "answer_md": "A hub doesn't understand addresses; whatever it receives is sent out of **all** ports, causing collisions and wasting bandwidth. A switch learns which MAC is on which port, so it sends the frame only to the **correct** port. Hubs are almost never used today.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net01-011",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "osi",
+          "tcp-ip"
+        ],
+        "question": "If real-world networks use TCP/IP, why do we still need to learn OSI?",
+        "answer_short": "OSI is the industry's common language and is more detailed, which helps when analyzing and debugging.",
+        "answer_md": "OSI is the **common language**: when engineers say 'L7 load balancer', 'layer 2 issue', or 'layer 3/4 DDoS', they are using OSI layer numbers. OSI also splits things into finer detail, so it is useful for analyzing and debugging step by step.",
+        "follow_ups": [
+          "Map the 7 OSI layers to the 4 TCP/IP layers."
+        ]
+      },
+      {
+        "id": "q-net01-012",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "encapsulation",
+          "nat",
+          "mac",
+          "ttl"
+        ],
+        "question": "When a packet travels across the network, which information changes and which stays the same?",
+        "answer_short": "The MAC changes at each hop, the TTL decreases, the source IP changes when passing through NAT; the destination IP, destination port, and layer 7 data stay the same.",
+        "answer_md": "The source and destination MAC **change at every hop**. The TTL **decreases** at each router. The source IP **changes when passing through NAT**. The destination IP, destination port, and layer 7 data **stay the same**, unless the packet goes through a proxy or load balancer, which opens its own new connection to the backend server.",
+        "follow_ups": [
+          "So how does a server behind a load balancer learn the client's real IP?"
+        ]
+      },
+      {
+        "id": "q-net01-013",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "load-balancer",
+          "x-forwarded-for",
+          "aspnet"
+        ],
+        "question": "How does a server placed behind a load balancer know the client's real IP?",
+        "answer_short": "Through the X-Forwarded-For header added by the L7 load balancer; ASP.NET Core reads it with UseForwardedHeaders and should only trust trusted proxies.",
+        "answer_md": "Because the load balancer creates a new connection, the source IP the server sees is the load balancer's IP. An L7 load balancer adds the **`X-Forwarded-For`** header containing the original IP. In ASP.NET Core, configure the `UseForwardedHeaders` middleware and **only trust the header when it comes from a trusted proxy** (KnownProxies / KnownNetworks), because a client can forge the header itself.",
+        "follow_ups": [
+          "And what is the X-Forwarded-Proto header used for?"
+        ]
+      },
+      {
+        "id": "q-net01-014",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "load-balancer",
+          "layer-4",
+          "layer-7"
+        ],
+        "question": "How does a Layer 4 load balancer differ from a Layer 7 one?",
+        "answer_short": "L4 balances load by IP and port, which is fast but doesn't understand content; L7 reads HTTP so it can route by URL, header, or cookie.",
+        "answer_md": "**L4** only looks at IP and port, which is fast but doesn't understand content. **L7** can read HTTP (URL, headers, cookies), so it can route `/api` to server A and `/images` to server B, terminate TLS, and enable a WAF; in exchange it uses more resources. On Azure: Azure Load Balancer is L4; Application Gateway and Front Door are L7.",
+        "follow_ups": [
+          "When would you choose L4 over L7?"
+        ]
+      },
+      {
+        "id": "q-net01-015",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "firewall",
+          "waf",
+          "security"
+        ],
+        "question": "How does a regular firewall differ from a WAF?",
+        "answer_short": "A layer 3–4 firewall filters by IP and port; a layer 7 WAF reads the request content to block application attacks.",
+        "answer_md": "A regular firewall (such as an NSG) works at layers 3–4, allowing or blocking by IP, port, and protocol; it can't tell a legitimate request from one containing `' OR 1=1--`. A **WAF** at layer 7 reads the URL, headers, and body, so it can detect SQL Injection and XSS. The two layers complement each other.",
+        "follow_ups": [
+          "Once you have a WAF, does the backend still need to validate input? (Yes, the WAF is only an additional layer of defense)"
+        ]
+      },
+      {
+        "id": "q-net01-016",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "hard",
+        "tags": [
+          "ddos",
+          "security",
+          "layer-3",
+          "layer-4",
+          "layer-7"
+        ],
+        "question": "What types of DDoS attacks are there, by layer?",
+        "answer_short": "Layer 3/4: flood the bandwidth or exhaust connections (SYN flood). Layer 7: legitimate-looking HTTP requests targeting heavy endpoints.",
+        "answer_md": "**Layer 3/4** attacks flood the bandwidth or exhaust connection resources, for example a **SYN flood** that sends masses of SYNs without completing the handshake. **Layer 7** attacks send a huge number of legitimate-looking HTTP requests to a heavy endpoint (e.g. a search API); they are hard to detect because they resemble real users; defend with rate limiting, a WAF, and a CDN.",
+        "follow_ups": [
+          "How would you implement rate limiting in ASP.NET Core?"
+        ]
+      },
+      {
+        "id": "q-net01-017",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "debug",
+          "frontend",
+          "api"
+        ],
+        "question": "The frontend calls an API and reports an error. How do you narrow down the problem?",
+        "answer_short": "Read the error type to determine the layer: a status code means layer 7; NAME_NOT_RESOLVED is DNS; REFUSED is layer 4; TIMED_OUT suggests a firewall; a CERT error is TLS.",
+        "answer_md": "Look at the **error type** to determine the layer. If there is an HTTP status code: the lower layers are working, so check the application logs. `ERR_NAME_NOT_RESOLVED`: DNS. `ERR_CONNECTION_REFUSED`: layer 4, the server isn't running or the port is wrong. `ERR_CONNECTION_TIMED_OUT`: suspect a firewall or a wrong IP. `ERR_CERT_DATE_INVALID`: the certificate has expired.",
+        "follow_ups": [
+          "What if the error is CORS? (covered in Chapter 9)"
+        ]
+      },
+      {
+        "id": "q-net01-018",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "docker",
+          "bind",
+          "layer-4",
+          "aspnet"
+        ],
+        "question": "The app runs in Docker, and calling `localhost:5000` from the host machine doesn't work. Why?",
+        "answer_short": "The app inside the container binds to 127.0.0.1, so it only accepts connections from inside the container; it needs to bind to 0.0.0.0 and map the port.",
+        "answer_md": "The app may be binding to `127.0.0.1` inside the container, accepting connections only from the container itself. Fix: make the app bind to `0.0.0.0` (ASP.NET: `ASPNETCORE_URLS=http://0.0.0.0:5000`) and map the port with `-p 5000:5000`.",
+        "follow_ups": [
+          "How do `localhost`, `127.0.0.1`, and `0.0.0.0` differ?"
+        ]
+      },
+      {
+        "id": "q-net01-019",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "azure",
+          "database",
+          "firewall",
+          "timeout"
+        ],
+        "question": "The API runs fine locally, but after deploying to Azure, calls to the database time out. What do you check?",
+        "answer_short": "A layer 3–4 problem: does the database firewall allow the App Service's outbound IP, and is the VNet / routing configuration correct?",
+        "answer_md": "A timeout suggests layers 3–4. Check whether the **database firewall** allows the App Service's outbound IPs; if you use a private network (VNet, private endpoint), check routing and private DNS. It is almost never a code bug.",
+        "follow_ups": [
+          "What if the connection string is correct but it still times out?"
+        ]
+      },
+      {
+        "id": "q-net01-020",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "latency",
+          "cdn",
+          "traceroute"
+        ],
+        "question": "Users in some regions load the page very slowly while others are fine. How do you handle it?",
+        "answer_short": "Suspect layers 1–3 (distance, transmission path, routing); use traceroute to see which hop is slow, and consider a CDN.",
+        "answer_md": "It may be caused by layers 1–3: geographic distance, international links, poor routing. Use `traceroute` to see which hop is slow; consider a **CDN** to bring static content closer to users, or deploy additional regions.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net01-021",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "medium",
+        "tags": [
+          "arp",
+          "layer-2",
+          "layer-3"
+        ],
+        "question": "Does ARP belong to layer 2 or layer 3?",
+        "answer_short": "A bridge between the two layers: it uses IP to find a MAC, and ARP packets travel in layer 2 frames with no IP header; usually classified as layer 2.",
+        "answer_md": "ARP acts as a **bridge**: it uses an IP (layer 3) to find a MAC (layer 2), and ARP packets are sent directly in layer 2 frames without an IP header. Most textbooks place it in layer 2, and some call it 'layer 2.5'. Describe its role rather than just stating a single number.",
+        "follow_ups": [
+          "What is ARP spoofing?"
+        ]
+      },
+      {
+        "id": "q-net01-022",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "easy",
+        "tags": [
+          "router",
+          "https",
+          "privacy"
+        ],
+        "question": "Does a router read the HTTP content of packets passing through it?",
+        "answer_short": "Normally no: a router only reads up to layer 3; with HTTPS the content is encrypted. Exceptions: proxies, L7 load balancers, WAFs.",
+        "answer_md": "Normally no. A router only reads up to **layer 3** (the IP header) to route; with HTTPS it couldn't read the content even if it wanted to, because the data is encrypted. The exceptions are proxies, L7 load balancers, and WAFs, which are designed to read layer 7 (and must hold the certificate to decrypt).",
+        "follow_ups": [
+          "With HTTPS, what can someone on the path still see? (the destination IP, port, and usually the domain name via SNI)"
+        ]
+      },
+      {
+        "id": "q-net01-023",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "hard",
+        "tags": [
+          "mtu",
+          "fragmentation",
+          "mss"
+        ],
+        "question": "What is MTU? What happens when a packet is larger than the MTU?",
+        "answer_short": "The maximum size a frame can carry (typically 1500 bytes on Ethernet); larger packets are fragmented or dropped. TCP avoids this with MSS.",
+        "answer_md": "**MTU** (Maximum Transmission Unit) is the maximum size a frame can carry; on Ethernet it is typically **1500 bytes**. Larger packets are **fragmented** at layer 3, or dropped if the Don't Fragment flag is set. TCP avoids this problem by negotiating the **MSS** (Maximum Segment Size) during the handshake. For an intern, knowing the concept is enough.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net01-024",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "hard",
+        "tags": [
+          "http3",
+          "quic",
+          "udp"
+        ],
+        "question": "HTTP/3 uses UDP. So where does its reliability come from?",
+        "answer_short": "From the QUIC protocol: it builds its own retransmission and ordering mechanisms directly on UDP and integrates TLS 1.3.",
+        "answer_md": "HTTP/3 runs on **QUIC**; QUIC rebuilds reliability itself (retransmission, per-stream ordering) directly on top of UDP and has TLS 1.3 built in. This is an example showing that layer boundaries in practice are not as rigid as the model suggests.",
+        "follow_ups": [
+          "Why build QUIC instead of fixing TCP? (TCP lives in the kernel and in network devices, so it is hard to change)"
+        ]
+      },
+      {
+        "id": "q-net01-025",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "layering",
+          "abstraction"
+        ],
+        "question": "Does an upper-layer protocol need to know how the lower layers work?",
+        "answer_short": "No; that is exactly the strength of layering.",
+        "answer_md": "No. HTTP only needs a reliable channel to send bytes; it doesn't care whether TCP underneath runs over Wi-Fi or fiber. This is the strength of layering (abstraction).",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net01-026",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "azure",
+          "nsg",
+          "devices"
+        ],
+        "question": "Which layer does Azure's Network Security Group (NSG) work at? Can it block by URL?",
+        "answer_short": "Layers 3–4 (IP, port, protocol); it can't block by URL, which requires Application Gateway / WAF.",
+        "answer_md": "An NSG filters by IP, port, and protocol, so it is a **layer 3–4** firewall. It can't read URLs; to filter by path or content you need a layer 7 service such as Application Gateway with WAF, or Front Door.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net01-027",
+        "source": "extra",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "osi",
+          "communication"
+        ],
+        "question": "Explain the OSI model to someone who doesn't study IT.",
+        "answer_short": "Use the parcel-delivery analogy: contents, packaging, addressing, transport hop by hop, hand delivery.",
+        "answer_md": "Suggested answer using the post office analogy: you write a letter (layer 7, the content), translate it into a language the recipient can read (layer 6), agree on the exchange (layer 5), specify which person in the building it is for (layer 4, port), write the city and street address (layer 3, IP), each truck carries it from one station to the next (layer 2, MAC), and the actual roads and vehicles (layer 1). This question tests your **technical communication** skills, so be concise and confident.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net01-028",
+        "source": "extra",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "socket",
+          "layer-4",
+          "os"
+        ],
+        "question": "What is a socket? Where does it fit in the layered model?",
+        "answer_short": "A socket is an interface provided by the operating system that lets applications use the Transport layer; each socket is tied to an IP + port.",
+        "answer_md": "A **socket** is a communication endpoint, an API provided by the **operating system** that lets applications (layer 7) use the Transport layer (TCP/UDP). A socket is bound to an IP + port pair; a TCP connection is a pair of sockets at the two ends. When Kestrel 'listens on port 5000', it opens a listening socket; each client that connects creates a new socket. In .NET, both `HttpClient` and Kestrel use `System.Net.Sockets` underneath.",
+        "follow_ups": [
+          "What does it mean at the operating system level for a server to 'listen' on a port?"
+        ]
+      },
+      {
+        "id": "q-net01-029",
+        "source": "extra",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "port",
+          "well-known-ports"
+        ],
+        "question": "Name some common ports. What ranges are ports divided into?",
+        "answer_short": "0–1023 well-known (80, 443, 22, 53...), 1024–49151 registered (1433, 3306, 5432, 6379), 49152–65535 ephemeral.",
+        "answer_md": "A port is a 16-bit number (0–65535). **0–1023 well-known**: 80 HTTP, 443 HTTPS, 22 SSH, 53 DNS, 25 SMTP. **1024–49151 registered**: 1433 SQL Server, 3306 MySQL, 5432 PostgreSQL, 6379 Redis. **49152–65535 dynamic / ephemeral**: assigned by the operating system to the client side when opening a connection (the actual range depends on the operating system).",
+        "follow_ups": [
+          "Why shouldn't you expose a database port to the Internet?"
+        ]
+      },
+      {
+        "id": "q-net01-030",
+        "source": "extra",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "layering",
+          "overhead"
+        ],
+        "question": "What are the drawbacks of the layered model?",
+        "answer_short": "Overhead because each layer adds a header and its own processing; cross-layer optimization is hard; real-world boundaries are blurry.",
+        "answer_md": "Each layer adds a **header** (Ethernet 14 + 4 bytes, IPv4 ≥ 20, TCP ≥ 20), which costs bandwidth, especially for small packets. Processing through multiple layers takes time. Sometimes optimizing requires breaking layer boundaries (for example QUIC merges transport and TLS). Being able to give both the pros and cons shows that you understand trade-offs.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net01-031",
+        "source": "extra",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "httpclient",
+          "dotnet",
+          "encapsulation"
+        ],
+        "question": "When C# code calls `await httpClient.GetAsync(\"https://api.example.com/users\")`, what happens at each layer?",
+        "answer_short": "HttpClient builds the HTTP request (7), resolves DNS, opens/reuses TCP 443 (4), TLS handshake, the OS adds the IP header (3), the network card builds the frame (2), signals are transmitted (1).",
+        "answer_md": "**Layer 7:** `HttpClient` builds a GET request with headers; the domain name is resolved to an IP via DNS. **Layer 4:** takes a connection from the connection pool or opens a new TCP connection to port 443 (3-way handshake). **TLS:** handshake and encryption. **Layer 3:** the operating system adds the IP header. **Layers 2–1:** the driver and network card build the frame and transmit the signal. The response travels in the opposite direction; `await` releases the thread while waiting for I/O. Bonus points: mention connection pooling and why you should use `IHttpClientFactory`.",
+        "follow_ups": [
+          "Why does creating `new HttpClient()` for every request cause socket exhaustion?"
+        ]
+      },
+      {
+        "id": "q-net01-032",
+        "source": "extra",
+        "type": "scenario",
+        "difficulty": "easy",
+        "tags": [
+          "debug",
+          "tools"
+        ],
+        "question": "List the tools you use to debug networks and which layer each tool checks.",
+        "answer_short": "ping, traceroute (layer 3); nslookup / dig (DNS); Test-NetConnection, nc, netstat / ss (layer 4); curl -v, DevTools, Postman (layer 7 + TLS); Wireshark (all layers).",
+        "answer_md": "`ping`, `tracert` / `traceroute`: layer 3. `nslookup`, `dig`: DNS. `Test-NetConnection host -Port 443`, `nc -vz`, `netstat` / `ss`: layer 4 (is the port open, which connections are in which state). `curl -v`, the Chrome DevTools Network tab, Postman: layer 7 and TLS. **Wireshark**: captures packets so you can inspect every layer.",
+        "follow_ups": [
+          "Which tools have you used in a real project?"
+        ]
+      },
+      {
+        "id": "q-net01-033",
+        "source": "extra",
+        "type": "behavioral",
+        "difficulty": "medium",
+        "tags": [
+          "behavioral",
+          "star",
+          "debug"
+        ],
+        "question": "Describe a time you ran into and resolved a network or connectivity problem.",
+        "answer_short": "Answer using STAR, stating clearly how you narrowed the problem down by layer.",
+        "answer_md": "Use the **STAR** framework: **Situation** (project context), **Task** (the specific problem: a timeout, CORS, a broken auth redirect, the app being unable to reach the DB after deployment...), **Action** (how you narrowed it down by layer: reading the error message, the tools you used, the hypotheses you ruled out, who you consulted), **Result** (the outcome, lessons learned). Use **your real experience**, for example from migrating authentication or deploying to Azure; interviewers will dig deeper, so don't make things up.",
+        "follow_ups": [
+          "If you did it again, what would you do differently?"
+        ]
+      },
+      {
+        "id": "q-net01-034",
+        "source": "extra",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "localhost",
+          "bind",
+          "loopback"
+        ],
+        "question": "How do `localhost`, `127.0.0.1`, and `0.0.0.0` differ?",
+        "answer_short": "127.0.0.1 (localhost) is the loopback address, reachable only from that same machine; binding to 0.0.0.0 means listening on every interface.",
+        "answer_md": "`127.0.0.1` is the **loopback** address; `localhost` is a name that points to it (possibly `::1` as well with IPv6). A server bound to `127.0.0.1` only accepts connections from the machine itself. Binding to `0.0.0.0` means listening on **every network interface**, so other machines can also reach it (if the firewall allows). `0.0.0.0` is not an address for clients to connect to.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net01-035",
+        "source": "extra",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "checksum",
+          "error-detection"
+        ],
+        "question": "At which layers does data error checking happen?",
+        "answer_short": "Several layers: the Ethernet FCS (CRC) at layer 2, the IPv4 header checksum at layer 3, the TCP/UDP checksum at layer 4; TCP also retransmits lost packets.",
+        "answer_md": "**Layer 2:** the FCS uses a CRC, and corrupted frames are dropped. **Layer 3:** IPv4 has a header checksum (IPv6 removed it so routers can process packets faster). **Layer 4:** TCP and UDP have checksums; TCP additionally uses sequence numbers and ACKs to **retransmit** lost packets. Error detection (checksum) is different from error recovery (retransmission).",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net01-036",
+        "source": "extra",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "nat",
+          "layer-3",
+          "layer-4"
+        ],
+        "question": "Which layer does NAT work at?",
+        "answer_short": "Mainly layer 3 (it changes IPs), but the common form (PAT) also changes ports at layer 4.",
+        "answer_md": "NAT changes IP addresses, so it mainly belongs to **layer 3**. However, the most common form on home routers is **PAT / NAT overload**: many machines share one public IP, and the router tells them apart by also changing the **source port**, which means it touches layer 4. This is an example of a real device that doesn't fit into a single layer. (NAT is covered in detail in Chapter 2.)",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net01-037",
+        "source": "extra",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "vpn",
+          "tunneling"
+        ],
+        "question": "Which layer does a VPN work at?",
+        "answer_short": "It depends on the type: IPsec works at layer 3; TLS-based VPNs (like OpenVPN) encapsulate packets inside a layer 4/7 connection.",
+        "answer_md": "It depends on the type. **IPsec** encrypts and encapsulates at **layer 3**. TLS-based VPNs such as OpenVPN create a **tunnel**: the original IP packet is encapsulated inside another connection. The key idea is **tunneling**: placing an entire layer 3 packet inside the data portion of another packet, i.e. nested encapsulation.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net01-038",
+        "source": "extra",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "cdn",
+          "layer-7"
+        ],
+        "question": "Which layer does a CDN work at, and why does it make pages load faster?",
+        "answer_short": "Mainly layer 7 (caching HTTP content); it's faster because the servers are close to users, reducing layer 1–3 latency.",
+        "answer_md": "A CDN caches and serves HTTP content, so it mainly works at **layer 7**. It is fast because it places servers (edges) **close to users**, solving the problem of physical distance and the number of routing hops at layers 1–3 with a layer 7 solution. Many CDNs also protect against layer 3/4 DDoS.",
+        "follow_ups": [
+          "What content should not be cached on a CDN?"
+        ]
+      },
+      {
+        "id": "q-net01-039",
+        "source": "extra",
+        "type": "scenario",
+        "difficulty": "hard",
+        "tags": [
+          "https",
+          "redirect",
+          "x-forwarded-proto",
+          "aspnet"
+        ],
+        "question": "An ASP.NET app behind a load balancer keeps redirecting in a loop to HTTPS. What could be the cause?",
+        "answer_short": "The LB terminates TLS and then calls the app over HTTP; the app thinks the request is HTTP and keeps redirecting. It needs to read X-Forwarded-Proto via UseForwardedHeaders.",
+        "answer_md": "The L7 load balancer **terminates TLS** and then calls the app behind it over **HTTP**. The app, using `UseHttpsRedirection`, sees the request as HTTP and redirects to HTTPS; the request goes through the LB again and becomes HTTP again: a loop. Fix: configure `UseForwardedHeaders` so the app reads **`X-Forwarded-Proto`** and knows the original request was HTTPS (place this middleware before the others). This question shows that you understand where TLS terminates in a multi-tier architecture.",
+        "follow_ups": [
+          "What are the pros and cons of TLS termination at the load balancer?"
+        ]
+      },
+      {
+        "id": "q-net01-040",
+        "source": "extra",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "vlan",
+          "layer-2"
+        ],
+        "question": "What is a VLAN and which layer does it belong to?",
+        "answer_short": "It splits one physical switch into multiple separate logical LANs; layer 2.",
+        "answer_md": "A **VLAN** (Virtual LAN) splits a physical switch infrastructure into multiple separate logical LANs, using 802.1Q tags in the frame, so it belongs to **layer 2**. Machines in two different VLANs that want to talk to each other must go through a router (layer 3). The analogous concept in the cloud is dividing a VNet into subnets.",
+        "follow_ups": []
+      }
+    ],
+    "exercises": [
+      {
+        "id": "ex-net01-01",
+        "prompt": "What does an `ERR_CONNECTION_REFUSED` error tell you about layers 1–3?",
+        "answer_md": "Layers 1–3 are **working fine**: the packet reached the destination machine, and that machine actively replied with a rejection. The problem is at layer 4 or above (no process is listening on that port)."
+      },
+      {
+        "id": "ex-net01-02",
+        "prompt": "Match devices to layers: Switch, Router, Azure Application Gateway, Network Security Group.",
+        "answer_md": "Switch: layer 2. Router: layer 3. Application Gateway: layer 7. NSG: layer 3–4."
+      },
+      {
+        "id": "ex-net01-03",
+        "prompt": "A packet goes from a laptop to a server through 10 routers. About how many times does the destination MAC change?",
+        "answer_md": "About 11 times: each hop (laptop → router 1, ..., router 10 → server) has a new MAC pair. Key point: **once per hop**."
+      },
+      {
+        "id": "ex-net01-04",
+        "prompt": "A request is blocked because its body contains the string `<script>`. Which device does this, and at which layer?",
+        "answer_md": "A **WAF**, at layer 7, because it has to read the body content."
+      },
+      {
+        "id": "ex-net01-05",
+        "prompt": "Order the encapsulation process when sending: Frame, Message, Packet, Segment, Bit.",
+        "answer_md": "Message → Segment → Packet → Frame → Bit."
+      }
+    ],
+    "quiz": [
+      {
+        "id": "qz-net01-01",
+        "prompt": "What is the highest layer whose information a router reads to route a packet?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Layer 2 (MAC)"
+          },
+          {
+            "id": "b",
+            "text": "Layer 3 (IP)"
+          },
+          {
+            "id": "c",
+            "text": "Layer 4 (Port)"
+          },
+          {
+            "id": "d",
+            "text": "Layer 7 (URL)"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "A router routes based on the destination IP at layer 3."
+      },
+      {
+        "id": "qz-net01-02",
+        "prompt": "What is the data unit at the Transport layer called when using TCP?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Frame"
+          },
+          {
+            "id": "b",
+            "text": "Packet"
+          },
+          {
+            "id": "c",
+            "text": "Segment"
+          },
+          {
+            "id": "d",
+            "text": "Bit"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "TCP: Segment; UDP: Datagram; layer 3: Packet; layer 2: Frame."
+      },
+      {
+        "id": "qz-net01-03",
+        "prompt": "Which information typically changes at every hop as a packet travels across the network?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Destination IP"
+          },
+          {
+            "id": "b",
+            "text": "Destination port"
+          },
+          {
+            "id": "c",
+            "text": "MAC address"
+          },
+          {
+            "id": "d",
+            "text": "HTTP data"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "A MAC address is only meaningful within a local network, so it changes at every hop."
+      },
+      {
+        "id": "qz-net01-04",
+        "prompt": "Ping fails but the website is still reachable over HTTPS. What is the most reasonable explanation?",
+        "options": [
+          {
+            "id": "a",
+            "text": "The server is down"
+          },
+          {
+            "id": "b",
+            "text": "ICMP is blocked by a firewall"
+          },
+          {
+            "id": "c",
+            "text": "Wrong DNS"
+          },
+          {
+            "id": "d",
+            "text": "The certificate has expired"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "Many servers and clouds block ICMP; ping doesn't reflect the state of layers 4 and 7."
+      },
+      {
+        "id": "qz-net01-05",
+        "prompt": "Which TCP/IP layer merges OSI layers 5, 6, and 7?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Transport"
+          },
+          {
+            "id": "b",
+            "text": "Internet"
+          },
+          {
+            "id": "c",
+            "text": "Application"
+          },
+          {
+            "id": "d",
+            "text": "Link"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "OSI's Session, Presentation, and Application are merged into TCP/IP's Application layer."
+      },
+      {
+        "id": "qz-net01-06",
+        "prompt": "What can Azure Load Balancer (not Application Gateway) NOT do?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Distribute load by IP and port"
+          },
+          {
+            "id": "b",
+            "text": "Route /api and /images to two different backends"
+          },
+          {
+            "id": "c",
+            "text": "Health check backend"
+          },
+          {
+            "id": "d",
+            "text": "Distribute TCP load"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "Routing by URL path requires reading HTTP, which is the job of a layer 7 load balancer."
+      }
+    ],
+    "key_takeaways": [
+      "Layering separates concerns and makes debugging easier.",
+      "Layer 3 gets to the right machine by IP; layer 4 gets to the right program by port.",
+      "The MAC changes at each hop; the destination IP stays the same (except for a proxy / load balancer).",
+      "When sending, add headers; when receiving, strip headers.",
+      "Read the error message to guess which layer is at fault before trying to fix it."
+    ],
+    "references": [
+      {
+        "title": "What is the OSI Model? – Cloudflare Learning Center",
+        "url": "https://www.cloudflare.com/learning/ddos/glossary/open-systems-interconnection-model-osi/",
+        "type": "article",
+        "note": "Short and easy to understand; read this one first."
+      },
+      {
+        "title": "ByteByteGo (Alex Xu)",
+        "url": "https://bytebytego.com",
+        "type": "video / blog",
+        "note": "Look for an OSI Model video for a quick visual review."
+      },
+      {
+        "title": "Computer Networking: A Top-Down Approach (Kurose & Ross)",
+        "url": "https://gaia.cs.umass.edu/kurose_ross/",
+        "type": "book",
+        "note": "Chapter 1 if you want a deeper understanding."
+      },
+      {
+        "title": "Configure ASP.NET Core to work with proxy servers and load balancers – Microsoft Learn",
+        "url": "https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/proxy-load-balancer",
+        "type": "docs",
+        "note": "Forwarded headers, X-Forwarded-For, X-Forwarded-Proto."
+      }
+    ],
+    "next_chapter": {
+      "id": "network-02",
+      "title": "IP, Subnet, NAT and Port"
+    }
+  }
+}

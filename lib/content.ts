@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import matter from "gray-matter";
 import type { Locale, TopicId, Level } from "./navigation";
-import { chapterSearchText, normalizeLevel, type Chapter } from "./chapter";
+import { chapterSearchText, normalizeDiagrams, normalizeLevel, type Chapter } from "./chapter";
 
 const CONTENT_ROOT = path.join(process.cwd(), "content");
 
@@ -66,10 +66,11 @@ export const getLesson = cache((locale: Locale, topic: TopicId, slug: string): L
   const fallbackLocale = entry.locale !== locale ? entry.locale : undefined;
 
   if (entry.file.endsWith(".json")) {
-    const chapter = (JSON.parse(raw) as { chapter?: Chapter }).chapter;
-    if (!chapter || !Array.isArray(chapter.sections) || !Array.isArray(chapter.questions)) {
+    const parsed = (JSON.parse(raw) as { chapter?: Chapter }).chapter;
+    if (!parsed || !Array.isArray(parsed.sections) || !Array.isArray(parsed.questions)) {
       throw new Error(`${entry.file}: expected a "chapter" object with "sections" and "questions" arrays`);
     }
+    const chapter = normalizeDiagrams(parsed);
     return {
       slug,
       title: chapter.title,

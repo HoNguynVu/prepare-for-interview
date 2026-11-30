@@ -63,9 +63,7 @@ export function SearchBar({ locale, placeholder }: { locale: Locale; placeholder
     for (const d of docs) {
       if (d.locale !== locale) continue;
       const hay = `${d.title}\n${d.description}\n${d.body}`.toLowerCase();
-      const idx = hay.indexOf(needle);
-      if (idx === -1) continue;
-      const start = Math.max(0, idx - 40);
+      if (!hay.includes(needle)) continue;
       const snippet = (d.body || d.description || d.title).slice(0, 200);
       matches.push({ id: d.id, topic: d.topic, slug: d.slug, title: d.title, snippet });
       if (matches.length >= 12) break;

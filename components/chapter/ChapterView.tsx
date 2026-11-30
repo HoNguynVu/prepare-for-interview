@@ -35,6 +35,7 @@ export function ChapterView({ chapter, labels, chapterLinks = {} }: ChapterViewP
   return (
     <div className="space-y-14">
       <Overview chapter={chapter} chapterLinks={chapterLinks} L={L} />
+      {!!chapter.study_plan?.length && <StudyPlan chapter={chapter} L={L} />}
 
       {sections.map((s) => (
         <SectionBlock key={s.id} section={s} chapter={chapter} labels={labels} L={L}>
@@ -50,6 +51,29 @@ export function ChapterView({ chapter, labels, chapterLinks = {} }: ChapterViewP
       ))}
 
       {hasQuickRef(chapter) && <QuickReference chapter={chapter} L={L} />}
+
+      {!!chapter.sample_tokens?.length && (
+        <Block id={CHAPTER_ANCHORS.sampleTokens} title={L("sampleTokens")} subtitle={L("sampleTokensHint")}>
+          <div className="space-y-6">
+            {chapter.sample_tokens.map((token) => <SampleTokenCard key={token.id} token={token} L={L} />)}
+          </div>
+        </Block>
+      )}
+
+      {!!chapter.glossary?.length && (
+        <Block id={CHAPTER_ANCHORS.glossary} title={L("glossary")}>
+          <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+            {chapter.glossary.map((g) => (
+              <div key={g.term} className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+                <dt className="text-sm font-semibold">{g.term}</dt>
+                <dd className="mt-1 text-sm leading-6 text-zinc-600 dark:text-zinc-400">
+                  <MdInline text={g.definition} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </Block>
+      )}
 
       {chapter.questions.length > 0 && (
         <Block id={CHAPTER_ANCHORS.questionBank} title={L("questionBank")} subtitle={L("questionBankHint", { count: chapter.questions.length })}>
@@ -196,6 +220,84 @@ function Overview({ chapter, chapterLinks, L }: { chapter: Chapter; chapterLinks
             ))}
           </ul>
         </div>
+      )}
+    </div>
+  );
+}
+
+function sourceLabel(url: string) {
+  try {
+    const { hostname, pathname } = new URL(url);
+    const tail = pathname.split("/").filter(Boolean).pop();
+    return tail ? `${hostname.replace(/^www\./, "")} › ${tail}` : hostname;
+  } catch {
+    return url;
+  }
+}
+
+function StudyPlan({ chapter, L }: { chapter: Chapter; L: Labeler }) {
+  const idByOrder = new Map(chapter.sections.map((s) => [s.order, s.id]));
+  return (
+    <div className="space-y-3">
+      <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-500">{L("studyPlan")}</h2>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {chapter.study_plan!.map((plan) => (
+          <div key={plan.session} className="rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+            <div className="flex items-center justify-between gap-2 text-xs text-zinc-500">
+              <span className="font-semibold uppercase tracking-wider">{L("session", { count: plan.session })}</span>
+              {plan.estimated_minutes && <span>{L("studyMinutes", { count: plan.estimated_minutes })}</span>}
+            </div>
+            <h3 className="mt-1 font-semibold">{plan.title}</h3>
+            <div className="mt-2 flex flex-wrap gap-1">
+              {plan.section_orders.flatMap((order) => {
+                const id = idByOrder.get(order);
+                return id
+                  ? [
+                      <a
+                        key={order}
+                        href={`#${id}`}
+                        className="rounded-md bg-zinc-100 px-1.5 py-0.5 text-[11px] font-medium text-brand-700 hover:underline dark:bg-zinc-900 dark:text-brand-300"
+                      >
+                        {order}
+                      </a>,
+                    ]
+                  : [];
+              })}
+            </div>
+            {plan.practice && <p className="mt-2 text-sm leading-6 text-zinc-600 dark:text-zinc-400">{plan.practice}</p>}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SampleTokenCard({ token, L }: { token: NonNullable<Chapter["sample_tokens"]>[number]; L: Labeler }) {
+  const json = (value: unknown) => JSON.stringify(value, null, 2);
+  return (
+    <div className="space-y-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+      <h3 className="flex flex-wrap items-center gap-2 font-semibold">
+        {token.title}
+        {token.is_real_token === false && (
+          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+            {L("notRealToken")}
+          </span>
+        )}
+      </h3>
+      <div className="grid gap-3 lg:grid-cols-2">
+        {([["header", token.header], ["payload", token.payload]] as const).map(([part, value]) => (
+          <div key={part}>
+            <SubHeading>{part}</SubHeading>
+            <pre className="overflow-x-auto rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-3 font-mono text-[13px] leading-6 dark:border-zinc-800 dark:bg-zinc-900">
+              <code>{json(value)}</code>
+            </pre>
+          </div>
+        ))}
+      </div>
+      {!!token.notes?.length && (
+        <ul className="list-disc space-y-1 pl-5 text-sm leading-6 text-zinc-600 dark:text-zinc-400">
+          {token.notes.map((note, i) => <li key={i}>{note}</li>)}
+        </ul>
       )}
     </div>
   );
@@ -372,6 +474,17 @@ function SectionBlock({
               <span className="font-semibold">{L("backendRelevance")}: </span>
               <MdInline text={s.backend_relevance} />
             </div>
+          </div>
+        )}
+
+        {!!s.source_urls?.length && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-medium text-zinc-500">{L("sources")}:</span>
+            {s.source_urls.map((url) => (
+              <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="text-brand-600 hover:underline dark:text-brand-400">
+                {sourceLabel(url)}
+              </a>
+            ))}
           </div>
         )}
 

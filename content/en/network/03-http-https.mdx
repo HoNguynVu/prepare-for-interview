@@ -1,0 +1,47 @@
+---
+title: "HTTP and HTTPS"
+order: 5
+level: "intermediate"
+description: "Request/response structure, status codes, and how TLS makes HTTPS secure."
+tags: ["network", "http", "https", "tls"]
+---
+
+## What is HTTP?
+
+A **stateless** protocol at the Application layer. The client sends a *request*, and the server returns a *response*.
+
+```http
+GET /api/users/42 HTTP/1.1
+Host: example.com
+Accept: application/json
+Authorization: Bearer eyJhbGciOi...
+```
+
+## Common status codes
+
+| Code | Meaning | Examples |
+|---|---|---|
+| 2xx | Success | 200 OK, 201 Created, 204 No Content |
+| 3xx | Redirection | 301 Permanent, 302 Found, 304 Not Modified |
+| 4xx | Client error | 400 Bad Request, 401 Unauthorized, 403 Forbidden, 404 Not Found, 429 Too Many |
+| 5xx | Server error | 500 Internal, 502 Bad Gateway, 503 Unavailable |
+
+## HTTP/1.1 → HTTP/2 → HTTP/3
+
+- **HTTP/1.1**: 1 request per connection at a time (keep-alive), head-of-line blocking.
+- **HTTP/2**: Multiplexes many streams over a single TCP connection, header compression (HPACK).
+- **HTTP/3**: Runs on **QUIC (UDP)**, which also solves HoL blocking at the transport layer.
+
+## HTTPS = HTTP + TLS
+
+The TLS handshake (simplified):
+
+1. The client sends `ClientHello` (cipher suites, random).
+2. The server sends `ServerHello` + its certificate.
+3. The client verifies the certificate via a **CA**.
+4. Both sides exchange keys (ECDHE) → derive a **session key**.
+5. All subsequent traffic is encrypted with the session key (symmetric — fast).
+
+<Callout type="tip">
+Classic question: "What does HTTPS protect?" → Confidentiality (encryption), Integrity (MAC/AEAD), Authentication (server certificate). It does **not** protect against phishing or client-side malware.
+</Callout>

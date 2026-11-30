@@ -1,0 +1,67 @@
+---
+title: "Trees and Graphs"
+order: 3
+level: "intermediate"
+description: "Tree traversal, BFS/DFS, and common graph problems."
+tags: ["dsa", "tree", "graph"]
+---
+
+## Binary tree — traversal
+
+```python
+def inorder(root):
+    if not root: return
+    inorder(root.left)
+    print(root.val)
+    inorder(root.right)
+```
+
+The iterative version uses a stack — frequently asked in interviews.
+
+## BST (Binary Search Tree)
+
+Property: `left < node < right`.
+
+- Search/insert/delete: `O(h)`, for a balanced tree → `O(log n)`.
+- Inorder traversal yields a **sorted sequence**.
+
+<Callout type="warning">
+A BST does not balance itself. In the worst case (inserting sorted data) → it degenerates into a linked list, `O(n)`. If a senior interview asks → **AVL** or **Red-Black tree** keep the tree balanced.
+</Callout>
+
+## BFS vs DFS
+
+| | BFS | DFS |
+|---|---|---|
+| Structure | Queue | Stack / recursion |
+| Use cases | Shortest path (unweighted), level order | Cycle detection, topological sort, connected components |
+| Memory | Can be costly (wide queue) | Proportional to depth |
+
+```python
+from collections import deque
+
+def bfs(start, graph):
+    visited = {start}
+    q = deque([start])
+    while q:
+        node = q.popleft()
+        for nei in graph[node]:
+            if nei not in visited:
+                visited.add(nei)
+                q.append(nei)
+```
+
+## Key graph algorithms
+
+- **Dijkstra** — shortest path, positive weights. `O((V+E) log V)`.
+- **Bellman-Ford** — allows negative edges. `O(VE)`.
+- **Topological sort** — DAGs, used for task scheduling.
+- **Union-Find (DSU)** — connecting components, Kruskal MST.
+
+## Classic interview questions
+
+- Number of Islands (BFS/DFS or DSU)
+- Course Schedule (topological sort + cycle detection)
+- Word Ladder (BFS)
+- Clone Graph
+- LCA (Lowest Common Ancestor)

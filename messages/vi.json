@@ -13,14 +13,16 @@
     "heroTitle": "Tự tin chinh phục buổi phỏng vấn tiếp theo.",
     "heroSubtitle": "Trung tâm ôn tập song ngữ, gọn ghẽ, bao phủ những chủ đề thường gặp khi phỏng vấn lập trình.",
     "browseTopics": "Khám phá chủ đề",
-    "lessonsCount": "{count} bài"
+    "lessonsCount": "{count} bài",
+    "summary": "{topics} chủ đề · {lessons} bài học"
   },
   "topic": {
     "lessons": "Danh sách bài",
     "noLessons": "Chưa có bài học. Nội dung đang được chuẩn bị.",
     "groupBeginner": "Cơ bản",
     "groupIntermediate": "Trung cấp",
-    "groupAdvanced": "Nâng cao"
+    "groupAdvanced": "Nâng cao",
+    "lessonCount": "{count} bài học"
   },
   "lesson": {
     "previous": "Bài trước",
@@ -133,6 +135,13 @@
     "quizScore": "Kết quả: {score}/{total} câu đúng",
     "retry": "Làm lại",
     "takeaways": "Ghi nhớ",
+    "studyPlan": "Lộ trình học",
+    "session": "Buổi {count}",
+    "sources": "Nguồn",
+    "sampleTokens": "Token mẫu",
+    "sampleTokensHint": "Payload minh họa đã decode, không phải token thật và không có chữ ký hợp lệ.",
+    "notRealToken": "Không phải token thật",
+    "glossary": "Thuật ngữ",
     "references": "Tài liệu tham khảo",
     "nextChapter": "Chương tiếp theo",
     "viOnly": "Chương này hiện chỉ có bản tiếng Việt."

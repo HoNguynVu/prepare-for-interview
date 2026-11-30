@@ -13,14 +13,16 @@
     "heroTitle": "Crack your next interview, calmly.",
     "heroSubtitle": "A focused, bilingual study hub covering the topics that come up in real software interviews.",
     "browseTopics": "Browse topics",
-    "lessonsCount": "{count} lessons"
+    "lessonsCount": "{count} lessons",
+    "summary": "{topics} topics · {lessons} lessons"
   },
   "topic": {
     "lessons": "Lessons",
     "noLessons": "No lessons yet. Content is being prepared.",
     "groupBeginner": "Beginner",
     "groupIntermediate": "Intermediate",
-    "groupAdvanced": "Advanced"
+    "groupAdvanced": "Advanced",
+    "lessonCount": "{count} lessons"
   },
   "lesson": {
     "previous": "Previous",
@@ -133,6 +135,13 @@
     "quizScore": "Score: {score}/{total} correct",
     "retry": "Try again",
     "takeaways": "Key takeaways",
+    "studyPlan": "Study plan",
+    "session": "Session {count}",
+    "sources": "Sources",
+    "sampleTokens": "Sample tokens",
+    "sampleTokensHint": "Illustrative decoded payloads; not real tokens and without a valid signature.",
+    "notRealToken": "Not a real token",
+    "glossary": "Glossary",
     "references": "References",
     "nextChapter": "Next chapter",
     "viOnly": "This chapter is currently available in Vietnamese only."

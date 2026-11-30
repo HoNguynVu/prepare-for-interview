@@ -1,0 +1,65 @@
+---
+title: "Dynamic Programming (DP)"
+order: 4
+level: "advanced"
+description: "DP mindset: define the state, write the recurrence, optimize space."
+tags: ["dsa", "dp"]
+---
+
+## What is DP?
+
+**Dynamic Programming** = break a problem into **overlapping** subproblems and store results so they aren't recomputed.
+
+Two approaches:
+
+- **Top-down** (memoization): recursion + cache.
+- **Bottom-up** (tabulation): a for loop filling a table.
+
+## The 5-step framework
+
+1. **State**: which variable represents a subproblem? (E.g. `dp[i]` = best up to index `i`.)
+2. **Base case**: what is `dp[0]`?
+3. **Transition**: how is `dp[i]` computed from `dp[i-1]`, `dp[i-2]`...?
+4. **Order**: in what order do we compute so that `dp[j]` is already available when needed?
+5. **Answer**: is the result `dp[n]` or `max(dp)`?
+
+## Example: Fibonacci
+
+```python
+def fib(n):
+    dp = [0, 1] + [0]*(n-1)
+    for i in range(2, n+1):
+        dp[i] = dp[i-1] + dp[i-2]
+    return dp[n]
+```
+
+Optimize to O(1) space: only two variables are needed.
+
+## Common DP categories
+
+| Type | Examples |
+|---|---|
+| 1D DP | Climbing Stairs, House Robber |
+| 2D DP | Edit Distance, LCS, Knapsack |
+| Interval | Matrix Chain, Burst Balloons |
+| Bit DP | TSP, Subsets |
+| DP on trees | Diameter of tree |
+
+## LCS (Longest Common Subsequence)
+
+```python
+def lcs(a, b):
+    m, n = len(a), len(b)
+    dp = [[0]*(n+1) for _ in range(m+1)]
+    for i in range(m):
+        for j in range(n):
+            if a[i] == b[j]:
+                dp[i+1][j+1] = dp[i][j] + 1
+            else:
+                dp[i+1][j+1] = max(dp[i+1][j], dp[i][j+1])
+    return dp[m][n]
+```
+
+<Callout type="tip">
+Recognizing DP: when you see **choices** (take/skip), the result **doesn't depend on the specific order of choices**, and there are **repeated subproblems** — try DP.
+</Callout>

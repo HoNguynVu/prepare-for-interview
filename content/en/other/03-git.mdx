@@ -1,0 +1,54 @@
+---
+title: "Advanced Git"
+order: 3
+level: "intermediate"
+description: "Rebase vs merge, cherry-pick, reset vs revert, and standard workflows."
+tags: ["git", "workflow"]
+---
+
+## Rebase vs Merge
+
+- **Merge**: creates a commit that joins two branches. The history is faithful but can get messy.
+- **Rebase**: rewrites the feature branch's history so it sits directly on top of main. The history is clean, but the commit *hashes change*.
+
+```bash
+git checkout feature
+git rebase main      # apply the feature's commits on top of main
+```
+
+**Golden rule**: never rebase a branch that has been pushed publicly.
+
+## Reset vs Revert
+
+| | reset | revert |
+|---|---|---|
+| History | Rewritten | Preserved |
+| Creates a new commit | No (by default) | Yes |
+| Safe to share | ❌ Not if already pushed | ✅ Always safe |
+
+## Cherry-pick
+
+Take a single commit from another branch and apply it to the current branch:
+
+```bash
+git cherry-pick abc1234
+```
+
+Useful when a hotfix needs to go into several branches.
+
+## Common workflows
+
+- **Git Flow** — master/develop/feature/release/hotfix. Complex, suited to versioned releases.
+- **GitHub Flow** — main + feature branches. Simple, suited to continuous deployment.
+- **Trunk-based** — push straight to main, hide unfinished work behind feature flags. Requires strong discipline.
+
+<Callout type="tip">
+Good question: "You accidentally committed a `.env` file containing secrets and already pushed it. What do you do?" → revert + **rotate the secret immediately** (it has been on the server since the push). `git rebase` to erase history does *not* remove a secret that has already leaked.
+</Callout>
+
+## "Lifesaver" commands
+
+- `git reflog` — local history of HEAD, rescues you after a bad reset.
+- `git stash` — temporarily bundle up changes.
+- `git bisect` — binary search to find the commit that introduced a bug.
+- `git blame` — who touched this line, and when.

@@ -47,7 +47,7 @@ export default function TopicPage({ params }: { params: { locale: string; topic:
         <h1 className="mt-3 text-3xl font-bold tracking-tight">{topic.title[locale]}</h1>
         <p className="mt-2 max-w-2xl text-sm text-white/90">{topic.description[locale]}</p>
         <p className="mt-3 text-xs text-white/75">
-          {lessons.length} {locale === "vi" ? "bài học" : "lessons"}
+          {t(m, "topic.lessonCount", { count: lessons.length })}
         </p>
       </header>
 

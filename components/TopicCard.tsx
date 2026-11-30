@@ -5,12 +5,10 @@ import type { Locale, Topic } from "@/lib/navigation";
 export function TopicCard({
   topic,
   locale,
-  lessonsCount,
   lessonsLabel,
 }: {
   topic: Topic;
   locale: Locale;
-  lessonsCount: number;
   lessonsLabel: string;
 }) {
   const Icon = topic.icon;

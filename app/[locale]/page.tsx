@@ -39,7 +39,7 @@ export default function HomePage({ params }: { params: { locale: string } }) {
               <ArrowRight className="h-4 w-4" />
             </Link>
             <span className="text-xs text-zinc-500">
-              {topics.length} {locale === "vi" ? "chủ đề" : "topics"} · {total} {locale === "vi" ? "bài học" : "lessons"}
+              {t(m, "home.summary", { topics: topics.length, lessons: total })}
             </span>
           </div>
         </div>
@@ -47,7 +47,7 @@ export default function HomePage({ params }: { params: { locale: string } }) {
 
       <section className="mt-10">
         <h2 className="text-lg font-semibold tracking-tight">
-          {locale === "vi" ? "Khám phá chủ đề" : "Explore topics"}
+          {t(m, "home.browseTopics")}
         </h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {topics.map((topic) => (
@@ -55,7 +55,6 @@ export default function HomePage({ params }: { params: { locale: string } }) {
               key={topic.id}
               topic={topic}
               locale={locale}
-              lessonsCount={counts[topic.id]}
               lessonsLabel={t(m, "home.lessonsCount", { count: counts[topic.id] })}
             />
           ))}

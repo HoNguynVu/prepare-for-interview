@@ -1,0 +1,49 @@
+---
+title: "Memory Management"
+order: 3
+level: "advanced"
+description: "Virtual memory, paging, segmentation, and the TLB."
+tags: ["os", "memory", "paging"]
+---
+
+## Virtual memory
+
+Each process sees its own **virtual address space** (typically 4GB on 32-bit, 256TB on 64-bit). The OS + MMU translate it to **physical addresses**.
+
+Benefits:
+
+- **Isolation** between processes.
+- Allows using more memory than physical RAM (paging out to disk).
+- Lazy allocation, copy-on-write, mmap.
+
+## Paging
+
+Virtual memory is divided into **pages** (typically 4KB). RAM is divided into **frames** of the same size.
+
+The page table maps page → frame. On an access:
+
+1. The CPU hands the virtual address to the **MMU**.
+2. The MMU looks up the **TLB** (a page table cache) — on a hit it's fast.
+3. On a miss → look up the page table in RAM (more expensive).
+4. If the page isn't in RAM → **page fault** → the OS loads it from disk.
+
+## Types of page faults
+
+- **Minor**: the page is in RAM but not yet mapped → only the page table is updated.
+- **Major**: must read from disk (many times slower).
+- **Invalid**: access to an invalid region → segfault.
+
+## Key techniques
+
+- **Copy-on-write**: `fork()` shares pages; they're copied only when one side writes.
+- **Demand paging**: load a page only when needed.
+- **Swap**: push rarely used pages out to disk.
+- **mmap**: map a file into memory; the OS loads it on demand.
+
+<Callout type="tip">
+A common question: "Why does `malloc(1GB)` succeed even when the machine has only 512MB of RAM?" → That's *virtual allocation*; the OS only actually provides pages when you write to them (demand paging).
+</Callout>
+
+## TLB shootdown
+
+When one CPU changes a page table, other CPUs hold stale TLB entries → they need to be **invalidated**. This is a major source of latency in multi-core systems.

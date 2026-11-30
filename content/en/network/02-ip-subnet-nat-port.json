@@ -1,0 +1,1654 @@
+{
+  "schema_version": "1.0",
+  "_instructions_for_ai": {
+    "purpose": "Data for Chapter 2 (IP, Subnet, NAT and Port) of the Networking interview-prep course for Backend Intern / Junior (.NET). Chapter 1 (network-01) was imported earlier with the same schema; add this chapter the same way you did Chapter 1.",
+    "how_to_use": [
+      "Reuse the structure, models, and components created for Chapter 1. Do not recreate the course; only add the chapter with id network-02 and order 2, and link Chapter 1's next_chapter to this chapter if the project shows navigation.",
+      "questions[].id is unique across the whole course (prefix q-net02-). sections[].question_ids references related questions; one question may appear in multiple sections.",
+      "Fields ending in _md are Markdown (paragraphs, **bold**, `inline code`, ``` code blocks, Markdown tables, ### headings). Render them with a Markdown renderer.",
+      "NEW FIELDS compared with Chapter 1 (all optional within a section): table {columns, rows} is shown as a table; worked_examples [{title, steps_md[]}] is shown as an example with numbered steps (ideally let learners show/hide each step so they can try it themselves first); comparison_table {columns, rows} is shown as a comparison table; diagram_ref points to a key in chapter.diagrams. If the current components don't support these fields yet, add shared components so later chapters can reuse them.",
+      "section.type has additional values: worked_examples, deep_dive, summary (in addition to theory, layer, walkthrough, practice from Chapter 1). A deep_dive section is an in-depth explanation and should be visually highlighted.",
+      "diagrams.routing_decision is a flowchart (nodes + edges) describing how a machine decides whether to send directly or via a gateway; diagrams.nat_pat describes the NAT table. Draw them with SVG/existing components, or Mermaid if the project supports it.",
+      "Content is in English, UTF-8; preserve special characters when saving."
+    ]
+  },
+  "course": {
+    "id": "network-interview",
+    "note": "Fully defined in the Chapter 1 file."
+  },
+  "chapter": {
+    "id": "network-02",
+    "order": 2,
+    "slug": "ip-subnet-nat-port",
+    "title": "IP, Subnet, NAT and Port",
+    "subtitle": "Where does the packet go: addresses, subnetting, and how the Internet survives the shortage of IPv4.",
+    "level": "beginner-intermediate",
+    "estimated_study_minutes": 150,
+    "learning_objectives": [
+      "Read IPv4 addresses and convert them to binary.",
+      "Calculate the network, broadcast, host range, and host count of a subnet using block size and the AND operation.",
+      "Explain step by step how a machine decides whether to send a packet directly or via the default gateway, and the roles of ARP, the routing table, and longest prefix match.",
+      "Recognize the special address ranges (private, loopback, link-local, CGNAT).",
+      "Explain concretely the three approaches to IPv4 exhaustion: CIDR/VLSM/route aggregation, Private + NAT/PAT, and IPv6, along with their pros and cons.",
+      "Know the port ranges, common ports, and how to debug port binding errors.",
+      "Apply this to VNet design on Azure, Docker, and real-world NAT scenarios (webhooks, whitelisting, SNAT exhaustion)."
+    ],
+    "sections": [
+      {
+        "id": "s1-ip-basics",
+        "order": 1,
+        "title": "What is an IP address?",
+        "type": "theory",
+        "content_md": "An **IP address** is a device's logical address at layer 3. The IP tells you which **machine** a packet goes to, and the port tells you which **program**.\n\n**IPv4** is **32 bits** long, written as 4 **octets** (each octet is 8 bits, with values 0–255) separated by dots, for example `192.168.1.20`. Underneath, the machine only sees binary:\n\n```\n192      .168      .1        .20\n11000000  10101000  00000001  00010100\n```\n\nThe bit values in an octet are: `128 64 32 16 8 4 2 1`. For example, 192 = 128 + 64 = `11000000`. **You need to memorize this sequence** because all of subnetting is based on it.\n\nEvery IP address consists of a **network part** and a **host part**, like 'Nguyen Hue Street, number 25': the street name is the network part and the house number is the host part. The boundary between the two parts is determined by the **subnet mask**.",
+        "key_points": [
+          "IPv4: 32 bits, 4 octets, each octet 0–255.",
+          "The total of 2^32 ≈ 4.3 billion addresses is not enough for the number of devices today.",
+          "Each IP = network part + host part."
+        ],
+        "question_ids": [
+          "q-net02-001"
+        ]
+      },
+      {
+        "id": "s2-classful",
+        "order": 2,
+        "title": "History: Classful addressing (Class A, B, C)",
+        "type": "theory",
+        "content_md": "In the past, IPs were divided into **fixed classes**: Class A (`1–126.x.x.x`, /8, over 16 million hosts per network), Class B (`128–191`, /16, about 65 thousand hosts), Class C (`192–223`, /24, 254 hosts).\n\nThe problem: a company that needed 300 addresses couldn't fit in a Class C (254), so it had to take an entire Class B of 65,536 addresses, **wasting over 99%**. In 1993 the class system was replaced by **CIDR**. Today the classes only have historical significance.",
+        "question_ids": [
+          "q-net02-002"
+        ]
+      },
+      {
+        "id": "s3-subnet-cidr",
+        "order": 3,
+        "title": "Subnet mask and CIDR",
+        "type": "theory",
+        "content_md": "A **subnet mask** is a 32-bit sequence: **1** bits mark the network part, **0** bits mark the host part; the 1 bits are always contiguous on the left.\n\n**CIDR notation** only writes the **number of 1 bits**: `/24` = `11111111.11111111.11111111.00000000` = `255.255.255.0`.\n\n**The most important formulas:**\n- Number of addresses = **2^(32 − n)**\n- Usable hosts = **2^(32 − n) − 2**, minus the **network address** (host bits all 0, representing the whole network) and the **broadcast address** (host bits all 1, sent to every machine).\n\nRule of thumb: **increasing /n by 1 halves the network** (/24 = 256, /25 = 128, /26 = 64).",
+        "table": {
+          "columns": [
+            "CIDR",
+            "Subnet mask",
+            "Total addresses",
+            "Usable hosts",
+            "Notes"
+          ],
+          "rows": [
+            [
+              "/8",
+              "255.0.0.0",
+              "16,777,216",
+              "16,777,214",
+              "Very large"
+            ],
+            [
+              "/16",
+              "255.255.0.0",
+              "65,536",
+              "65,534",
+              "Often used for a VNet"
+            ],
+            [
+              "/20",
+              "255.255.240.0",
+              "4,096",
+              "4,094",
+              ""
+            ],
+            [
+              "/24",
+              "255.255.255.0",
+              "256",
+              "254",
+              "Most common"
+            ],
+            [
+              "/25",
+              "255.255.255.128",
+              "128",
+              "126",
+              ""
+            ],
+            [
+              "/26",
+              "255.255.255.192",
+              "64",
+              "62",
+              ""
+            ],
+            [
+              "/27",
+              "255.255.255.224",
+              "32",
+              "30",
+              ""
+            ],
+            [
+              "/28",
+              "255.255.255.240",
+              "16",
+              "14",
+              ""
+            ],
+            [
+              "/30",
+              "255.255.255.252",
+              "4",
+              "2",
+              "Point-to-point link"
+            ],
+            [
+              "/32",
+              "255.255.255.255",
+              "1",
+              "1 host",
+              "Firewall rule"
+            ],
+            [
+              "/0",
+              "0.0.0.0",
+              "Everything",
+              "",
+              "All addresses"
+            ]
+          ]
+        },
+        "question_ids": [
+          "q-net02-017",
+          "q-net02-018"
+        ]
+      },
+      {
+        "id": "s4-block-size",
+        "order": 4,
+        "title": "Quick subnet calculation with block size and the AND operation",
+        "type": "worked_examples",
+        "content_md": "**Block size trick (done in 30 seconds):**\n1. Find the **interesting octet**: the octet where the mask is neither 255 nor 0.\n2. **Block size = 256 − the mask value in that octet.**\n3. Subnets start at **multiples of the block size**: 0, block, 2×block...\n4. Whichever block the IP falls in, **the start of the block is the network**, and **(the start of the next block − 1) is the broadcast**.\n\n**The AND operation:** the machine actually computes **IP AND mask** bit by bit (1 AND 1 = 1, everything else = 0) to get the network address. The block size trick gives the same result.",
+        "worked_examples": [
+          {
+            "title": "Example A: 192.168.10.75/24",
+            "steps_md": [
+              "Mask `255.255.255.0`: the first three octets are fixed, the last octet is the host.",
+              "Network `192.168.10.0`, broadcast `192.168.10.255`.",
+              "Usable hosts `192.168.10.1` – `192.168.10.254` (254 hosts)."
+            ]
+          },
+          {
+            "title": "Example B: 10.0.5.130/26",
+            "steps_md": [
+              "/26 → mask `255.255.255.192`, the interesting octet is octet 4.",
+              "Block size = 256 − 192 = **64**; the blocks are 0, 64, 128, 192.",
+              "130 falls in the **128–191** block.",
+              "Network `10.0.5.128`, broadcast `10.0.5.191`, hosts `.129` – `.190` (62 hosts).",
+              "Check with AND: `130 = 10000010`, `192 = 11000000`, AND = `10000000` = 128."
+            ]
+          },
+          {
+            "title": "Example C: 172.16.20.10/20 (the interesting octet is not the last one)",
+            "steps_md": [
+              "/20 = 8 + 8 + 4 → octet 3 has 4 one-bits = 128+64+32+16 = **240**; mask `255.255.240.0`.",
+              "Block size in octet 3 = 256 − 240 = **16**; blocks 0, 16, 32...",
+              "The IP's octet 3 is 20 → block **16–31**.",
+              "Network `172.16.16.0`, broadcast `172.16.31.255`.",
+              "Hosts `172.16.16.1` – `172.16.31.254` (2^12 − 2 = 4,094 hosts)."
+            ]
+          }
+        ],
+        "question_ids": [
+          "q-net02-003",
+          "q-net02-004",
+          "q-net02-005",
+          "q-net02-016"
+        ]
+      },
+      {
+        "id": "s5-local-vs-remote",
+        "order": 5,
+        "title": "Same network or another network: how a machine checks using the subnet mask",
+        "type": "deep_dive",
+        "content_md": "This is the core mechanism that explains **why we need a subnet mask**. Every time it sends a packet, the operating system must answer: **is the destination IP on the same network as me?** The answer decides whether the packet is sent **directly to the destination machine** or **to the router (default gateway)**.\n\n### Step 0: What the machine needs to know\nEach machine has 4 pieces of configuration, usually assigned automatically by **DHCP**:\n- **Its own IP**, e.g. `192.168.1.20`\n- **Subnet mask**, e.g. `/24` (`255.255.255.0`)\n- **Default gateway**, e.g. `192.168.1.1` (the router)\n- **DNS server**\n\nView them with `ipconfig` (Windows) or `ip addr` + `ip route` (Linux).\n\n### Step 1: Compute your own network address\n`my IP AND my mask`. For example `192.168.1.20 AND 255.255.255.0 = 192.168.1.0`.\n\n### Step 2: Compute the destination IP's network address, **using your own mask**\n`destination IP AND my mask`. The machine **doesn't know** the other side's mask; it only asks: 'if I apply my network boundary to this address, does it belong to my network?'\n\n### Step 3: Compare the two results\n- **Equal → same network (on-link):** send **directly**. Use **ARP** to ask 'Who has the destination IP?' to get the MAC **of the destination machine**, then build a frame and send it straight to that MAC.\n- **Different → different network:** send to the **default gateway**. Use ARP to ask for the MAC **of the gateway**, and build a frame with **destination MAC = the gateway's MAC** but **destination IP still = the final machine's IP**. The router receives it, strips layer 2, reads the destination IP, and forwards it.\n\n### Step 4: In practice the operating system uses a routing table\nThe three steps above are the simplified version. In reality the OS has a **routing table**, where each row contains: destination network, mask (prefix), gateway (next hop), interface. Example (abbreviated from `ip route` / `route print`):\n\n```\nDestination     Prefix   Gateway         Note\n0.0.0.0         /0       192.168.1.1     default route\n192.168.1.0     /24      on-link         local network\n```\n\nFor each packet, the OS ANDs the destination IP with each prefix, finds the matching rows, and picks the row with the **longest prefix (longest prefix match)**. The `/0` route matches every address but has the shortest prefix, so it is only used when no more specific row matches; that is exactly 'send to the gateway'. **Routers on the Internet do exactly the same thing** at every hop.\n\n### Why this mechanism matters\n- It explains why a **misconfigured mask** causes confusing errors.\n- It explains why **a missing default gateway** still lets you talk to machines on the same network but not reach the Internet.\n- It is the foundation of **secure subnet segmentation** in the cloud: to go between two subnets you must pass through a routing device, where you can place blocking rules.",
+        "worked_examples": [
+          {
+            "title": "Example 1: Same network: 192.168.1.20/24 sends to 192.168.1.50",
+            "steps_md": [
+              "My network: `192.168.1.20 AND 255.255.255.0 = 192.168.1.0`.",
+              "Destination's network: `192.168.1.50 AND 255.255.255.0 = 192.168.1.0`.",
+              "Equal → **send directly**.",
+              "ARP broadcast: 'Who has 192.168.1.50?' → that machine replies with its MAC (the result is stored in the **ARP cache**, viewable with `arp -a`).",
+              "Frame: destination MAC = the MAC of `192.168.1.50`, destination IP = `192.168.1.50`. It does not go through the router."
+            ]
+          },
+          {
+            "title": "Example 2: Different network: 192.168.1.20/24 sends to server 20.40.1.5",
+            "steps_md": [
+              "My network: `192.168.1.0`.",
+              "Destination's network (using my /24 mask): `20.40.1.5 AND 255.255.255.0 = 20.40.1.0`.",
+              "Different → **send to the default gateway** `192.168.1.1`.",
+              "ARP: 'Who has 192.168.1.1?' → get the router's MAC.",
+              "Frame: **destination MAC = the router's MAC**, but **destination IP = 20.40.1.5** (unchanged).",
+              "The router receives the frame, reads the destination IP, looks it up in its routing table, and forwards it; when passing through NAT, the source IP is changed to a public IP."
+            ]
+          },
+          {
+            "title": "Example 3 (a trap): 192.168.1.100/26 sends to 192.168.1.130",
+            "steps_md": [
+              "Mask /26 = `255.255.255.192`. Only octet 4 needs to be considered.",
+              "Me: `100 = 01100100`, AND `11000000` = `01000000` = **64** → network `192.168.1.64`.",
+              "Destination: `130 = 10000010`, AND `11000000` = `10000000` = **128** → network `192.168.1.128`.",
+              "Different → must **send via the gateway**, even though the first three octets are identical.",
+              "Cross-check with the block size: block 64–127 and block 128–191."
+            ]
+          },
+          {
+            "title": "Example 4: Longest prefix match on a router",
+            "steps_md": [
+              "Routing table: `10.0.0.0/8 → A`, `10.1.0.0/16 → B`, `0.0.0.0/0 → C`.",
+              "Destination `10.1.5.5`: matches /8 and /16 → choose **/16 (B)** because it is longer.",
+              "Destination `10.2.0.1`: only matches /8 (and /0) → **A**.",
+              "Destination `8.8.8.8`: only matches /0 → **C** (the default route)."
+            ]
+          },
+          {
+            "title": "Example 5: A misconfigured mask",
+            "steps_md": [
+              "The real network is `192.168.1.0/24`, and the router is `192.168.1.1`. Machine X is mistakenly configured as `192.168.1.20/16`.",
+              "X sends to `192.168.5.10` (a machine on a different network, which must go through the router): X computes `192.168.5.10 AND 255.255.0.0 = 192.168.0.0`, which equals its own network → X **thinks it is the same network**.",
+              "X sends an ARP 'Who has 192.168.5.10?' on the LAN, and **nobody replies** (that machine is on another network) → the connection fails, even though the router is working normally.",
+              "In the opposite case (a mask narrower than the real one, e.g. /25), some machines on the same LAN are treated as being on a different network → packets take a detour through the router, which may be slow or blocked.",
+              "Lesson: when you 'can reach this machine but not that one' in the same place, check the mask."
+            ]
+          }
+        ],
+        "diagram_ref": "routing_decision",
+        "question_ids": [
+          "q-net02-030",
+          "q-net02-031",
+          "q-net02-032",
+          "q-net02-033",
+          "q-net02-034",
+          "q-net02-035",
+          "q-net02-003",
+          "q-net02-020"
+        ]
+      },
+      {
+        "id": "s6-special-addresses",
+        "order": 6,
+        "title": "Special addresses",
+        "type": "theory",
+        "content_md": "**Private addresses (RFC 1918)** are used only inside internal networks and are **not routed on the Internet**:\n- `10.0.0.0/8` (10.0.0.0 – 10.255.255.255)\n- `172.16.0.0/12` (172.16.0.0 – **172.31**.255.255)\n- `192.168.0.0/16`\n\nOther special addresses:\n- **`127.0.0.0/8` (loopback)**, usually `127.0.0.1`: the machine itself.\n- **`0.0.0.0`**: when a server binds to it, it means listening on every interface; `0.0.0.0/0` in a route or firewall rule means **all addresses**.\n- **`169.254.0.0/16` (link-local / APIPA)**: self-assigned by a machine when it **cannot get an IP from DHCP**. Seeing this range means something is wrong.\n- **`255.255.255.255`**: broadcast to the entire local network.\n- **`100.64.0.0/10` (CGNAT)**: used by ISPs for a second layer of NAT.",
+        "table": {
+          "columns": [
+            "Range",
+            "Type",
+            "Meaning"
+          ],
+          "rows": [
+            [
+              "10.0.0.0/8",
+              "Private",
+              "16,777,216 addresses"
+            ],
+            [
+              "172.16.0.0/12",
+              "Private",
+              "1,048,576 addresses"
+            ],
+            [
+              "192.168.0.0/16",
+              "Private",
+              "65,536 addresses"
+            ],
+            [
+              "127.0.0.0/8",
+              "Loopback",
+              "The machine itself"
+            ],
+            [
+              "169.254.0.0/16",
+              "Link-local",
+              "DHCP failed"
+            ],
+            [
+              "100.64.0.0/10",
+              "Shared (CGNAT)",
+              "ISP-level NAT"
+            ],
+            [
+              "0.0.0.0/0",
+              "Default route",
+              "All addresses"
+            ]
+          ]
+        },
+        "question_ids": [
+          "q-net02-006",
+          "q-net02-007",
+          "q-net02-008",
+          "q-net02-019"
+        ]
+      },
+      {
+        "id": "s7-exhaustion-problem",
+        "order": 7,
+        "title": "The IPv4 exhaustion problem",
+        "type": "theory",
+        "content_md": "IPv4 has **2^32 = 4,294,967,296** addresses. After subtracting the reserved ranges (private, loopback, multicast `224.0.0.0/4`, the reserved range `240.0.0.0/4`...), only about **3.7 billion** usable public addresses remain. Meanwhile, the number of devices connected to the Internet (phones, laptops, servers, IoT devices) has reached **tens of billions**.\n\nThe pool of free IPv4 addresses held by the global registry IANA **ran out in 2011**; the Asia-Pacific region (APNIC) also hit its last block that same year.\n\nThere are **three approaches**, each attacking the problem from a different direction:\n1. **CIDR** (together with VLSM and route aggregation): **allocate just enough** to reduce waste. It doesn't create more addresses, but it stops wasting the ones that exist.\n2. **Private IP + NAT/PAT**: **reuse**. One private range is reused across millions of networks; thousands of devices share a single public IP.\n3. **IPv6**: **expand the address space**. Instead of conserving, it increases the number of addresses to almost unlimited.",
+        "question_ids": [
+          "q-net02-036"
+        ]
+      },
+      {
+        "id": "s8-cidr-saving",
+        "order": 8,
+        "title": "Approach 1: how CIDR, VLSM, and route aggregation save addresses",
+        "type": "deep_dive",
+        "content_md": "### The idea\nClassful has only 3 fixed 'sizes': 256, 65,536, 16,777,216 addresses. CIDR allows **any size that is a power of 2** (/23 = 512, /22 = 1,024, /21 = 2,048...), so allocations **match the need closely**.\n\n### Savings when allocating to an organization\n| Need | Classful must allocate | Wasted | CIDR allocates | Wasted |\n|---|---|---|---|---|\n| 300 hosts | Class B: 65,536 | 65,236 (99.5%) | /23: 512 | 212 |\n| 2,000 hosts | Class B: 65,536 | 63,536 (97%) | /21: 2,048 | 48 |\n| 70,000 hosts | Class A: 16,777,216 | almost 16.7 million | /15: 131,072 | 61,072 |\n\nHow to choose: find the smallest power of 2 ≥ (number of hosts + 2). For example 300 + 2 = 302 → 2^9 = 512 → 32 − 9 = **/23**.\n\n### VLSM: splitting one block into subnets of different sizes\nVLSM (Variable Length Subnet Mask) lets you use multiple different prefixes **within the same block**. For example, a company is given `200.10.0.0/24` (256 addresses) and has: an Engineering department with 100 machines, Sales with 50, Accounting with 20, and 1 link between 2 routers.\n\n- If every subnet were forced to be the same size /24 (the old way): you'd need **4 × 256 = 1,024** addresses.\n- With VLSM, **place the largest subnets first**, and everything fits in a single /24:\n  - Engineering: `200.10.0.0/25` (126 hosts)\n  - Sales: `200.10.0.128/26` (62 hosts)\n  - Accounting: `200.10.0.192/27` (30 hosts)\n  - Router link: `200.10.0.224/30` (2 hosts)\n  - `200.10.0.228` – `200.10.0.255` remain for future use.\n- Uses **232 / 256** addresses instead of 1,024 → saves about **75%**.\n\n### Route aggregation (supernetting)\nAn ISP owns 4 blocks `200.10.0.0/24`, `200.10.1.0/24`, `200.10.2.0/24`, `200.10.3.0/24`. Instead of advertising 4 route entries to the Internet, it advertises **a single `200.10.0.0/22` entry**. This doesn't create more addresses but makes **the global routers' routing tables smaller**; without CIDR, the Internet routing table would have grown so large that routers couldn't handle it.\n\n### Limitation\nCIDR only **slows down** the exhaustion; it doesn't solve it at the root because the total number of addresses is still 4.3 billion.",
+        "comparison_table": {
+          "columns": [
+            "How addresses are allocated",
+            "Total addresses needed",
+            "Notes"
+          ],
+          "rows": [
+            [
+              "One /24 per department",
+              "1,024",
+              "Wastes most of it"
+            ],
+            [
+              "VLSM within one /24",
+              "256 (232 used)",
+              "Saves ~75%"
+            ]
+          ]
+        },
+        "question_ids": [
+          "q-net02-037",
+          "q-net02-038",
+          "q-net02-039",
+          "q-net02-002",
+          "q-net02-004",
+          "q-net02-005"
+        ]
+      },
+      {
+        "id": "s9-private-nat",
+        "order": 9,
+        "title": "Approach 2: how Private IP + NAT/PAT reuse addresses",
+        "type": "deep_dive",
+        "content_md": "### The 'private' part: one range reused endlessly\nThe three private ranges add up to about **17.9 million** addresses (16,777,216 + 1,048,576 + 65,536). That number isn't large, but the key point is that **every internal network in the world reuses the same ranges**. Hundreds of millions of households can all use `192.168.1.x` without consuming a single public address.\n\n### The 'NAT' part: translating private to public on the way out\nThe router has **one public IP**. When a packet goes out, the router replaces the private source IP with the public IP; when the reply comes back, it translates it back.\n\n### The 'PAT' part: many machines sharing one public IP\n**PAT** (NAT overload) also changes the **source port** and records it in the **NAT table**:\n\n```\nInside                 Outside (public IP)\n192.168.1.20:52341  →  113.161.5.9:40001\n192.168.1.21:52341  →  113.161.5.9:40002\n```\n\nTwo laptops with the same source port can still be told apart because the router assigns each connection a different public port.\n\n### Exactly how much is saved\n- A company with 5,000 devices: without NAT it needs **5,000 public IPs**; with PAT it needs only **1 to a few public IPs**.\n- One public IP has about **65,000 ports** per protocol. Since a connection is also distinguished by the destination IP and port, the same public port can be reused for different destinations, so in practice a single public IP can serve a great many devices at the same time.\n- **CGNAT** (Carrier-Grade NAT): when the ISP itself runs short of IPv4, it adds a **second layer of NAT**: your home router receives an IP in the `100.64.0.0/10` range instead of a real public IP, and the ISP then NATs again to the Internet. Dozens or hundreds of households share one public IP.\n\n### The price you pay\n- **It breaks the end-to-end principle:** outside machines cannot initiate connections to machines on the inside. You need **port forwarding** (DNAT); under CGNAT, users can't even configure it themselves.\n- It affects P2P apps, games, and video calls: they have to use NAT traversal techniques (STUN/TURN).\n- It is hard to trace: many users share one IP, so blocking one IP may wrongly block a whole group of users.\n- The router has to keep NAT table state; NAT/port tables have limits (leading to **SNAT port exhaustion** in the cloud).\n\n### Real-world backend scenarios\n- **Webhooks to a dev machine:** a payment gateway can't call `localhost:5000` behind NAT → use a tunnel (ngrok, Dev Tunnels, Cloudflare Tunnel), which works because your machine initiates the connection **out** to the tunnel server.\n- **Database IP whitelisting:** your home public IP differs from the office's and may change every time the router restarts.\n- **A partner whitelisting your IP:** provide the App Service's **outbound IPs**; if you need a single static IP, use a **NAT Gateway**.\n- **SNAT port exhaustion on Azure:** making outbound calls without reusing connections (`new HttpClient()` per request) → SNAT ports run out → intermittent timeouts. Fix: `IHttpClientFactory`, private endpoints, NAT Gateway.",
+        "diagram_ref": "nat_pat",
+        "question_ids": [
+          "q-net02-040",
+          "q-net02-041",
+          "q-net02-043",
+          "q-net02-009",
+          "q-net02-010",
+          "q-net02-021",
+          "q-net02-022",
+          "q-net02-023",
+          "q-net02-024"
+        ]
+      },
+      {
+        "id": "s10-ipv6",
+        "order": 10,
+        "title": "Approach 3: IPv6 expands the address space",
+        "type": "deep_dive",
+        "content_md": "### IPv6 doesn't 'conserve'; it makes the problem disappear\nIPv6 is **128 bits** long → **2^128 ≈ 3.4 × 10^38** addresses. To put that in perspective:\n- A standard IPv6 subnet is **/64**, containing **2^64 ≈ 1.8 × 10^19** addresses.\n- 2^64 / 2^32 = 2^32, meaning **a single IPv6 LAN is about 4.3 billion times larger than the entire IPv4 Internet**.\n- ISPs typically give a household an entire **/56** block (256 /64 subnets) or a /48.\n\nThat's why IPv6 doesn't need NAT to conserve addresses: every device can have its own public address, restoring the end-to-end principle (but you **still need a firewall**).\n\n### Notation\n8 hex groups, each with 4 characters: `2001:0db8:0000:0000:0000:ff00:0042:8329`. Two shortening rules:\n1. Drop leading zeros in each group (`0db8` → `db8`).\n2. Replace **one** run of consecutive all-zero groups with `::` (only once per address).\nResult: `2001:db8::ff00:42:8329`.\n\n### Other characteristics\n- Loopback is `::1`. There is no broadcast (multicast is used instead).\n- Devices can **auto-configure their addresses (SLAAC)** without DHCP.\n- In practice **dual-stack** is used (running IPv4 and IPv6 side by side) because migration is expensive.\n\n### Scenario: localhost and IPv6\nThe server only binds `127.0.0.1:5000`, but the client calling `http://localhost:5000` resolves to `::1` first → connection refused. Fix: call `127.0.0.1`, or make the server bind both IPv4 and IPv6.",
+        "question_ids": [
+          "q-net02-042",
+          "q-net02-013",
+          "q-net02-014",
+          "q-net02-026"
+        ]
+      },
+      {
+        "id": "s11-methods-compare",
+        "order": 11,
+        "title": "Comparing the three approaches",
+        "type": "summary",
+        "content_md": "The three approaches **complement each other** rather than being mutually exclusive. The Internet today uses all three: CIDR everywhere, NAT on most IPv4 networks, and IPv6 gradually growing as dual-stack.",
+        "comparison_table": {
+          "columns": [
+            "Criterion",
+            "CIDR / VLSM",
+            "Private + NAT/PAT",
+            "IPv6"
+          ],
+          "rows": [
+            [
+              "Approach",
+              "Allocate just enough",
+              "Reuse addresses",
+              "Expand the space"
+            ],
+            [
+              "Creates more addresses?",
+              "No",
+              "No (shared)",
+              "Yes, 2^128"
+            ],
+            [
+              "Example of effectiveness",
+              "300 hosts: 512 instead of 65,536",
+              "5,000 machines: 1 public IP",
+              "One /64 is 4.3 billion times larger than IPv4"
+            ],
+            [
+              "Side benefit",
+              "Smaller routing tables (route aggregation)",
+              "Blocks inbound connections",
+              "End-to-end, auto-configuration"
+            ],
+            [
+              "Cost",
+              "Only slows down exhaustion",
+              "Breaks end-to-end, needs port forwarding, port limits",
+              "Migration cost, dual-stack complexity"
+            ],
+            [
+              "Timeline",
+              "1993",
+              "Mid-1990s",
+              "Standardized in 1998, gradually deployed more widely"
+            ]
+          ]
+        },
+        "question_ids": [
+          "q-net02-036"
+        ]
+      },
+      {
+        "id": "s12-ports",
+        "order": 12,
+        "title": "Port",
+        "type": "theory",
+        "content_md": "A port is a **16-bit** number (0–65535) at layer 4, divided into three ranges:\n- **0–1023 (well-known):** standard services; on Linux, binding requires root privileges.\n- **1024–49151 (registered):** common applications.\n- **49152–65535 (dynamic / ephemeral):** temporarily assigned by the OS to the client side (the actual range depends on the OS).\n\n**Listen and connect:** a server opens a socket bound to a fixed IP:port (Kestrel listens on `0.0.0.0:5000`) and waits; a client is given an ephemeral port by the OS as its source port and then connects to the server. Each IP:port can have only **one process** listening at a time.\n\n**The 'Address already in use' error:** another process is occupying the port (often an old run). Check with: Windows `netstat -ano | findstr :5000`; Linux / macOS `lsof -i :5000` or `ss -tlnp`. Kill that process or change the port in `launchSettings.json` / `appsettings.json`.",
+        "table": {
+          "columns": [
+            "Port",
+            "Service"
+          ],
+          "rows": [
+            [
+              "20/21",
+              "FTP"
+            ],
+            [
+              "22",
+              "SSH"
+            ],
+            [
+              "25",
+              "SMTP"
+            ],
+            [
+              "53",
+              "DNS"
+            ],
+            [
+              "80",
+              "HTTP"
+            ],
+            [
+              "443",
+              "HTTPS"
+            ],
+            [
+              "1433",
+              "SQL Server"
+            ],
+            [
+              "3306",
+              "MySQL"
+            ],
+            [
+              "3389",
+              "RDP"
+            ],
+            [
+              "5432",
+              "PostgreSQL"
+            ],
+            [
+              "6379",
+              "Redis"
+            ],
+            [
+              "27017",
+              "MongoDB"
+            ]
+          ]
+        },
+        "question_ids": [
+          "q-net02-011",
+          "q-net02-012",
+          "q-net02-025"
+        ]
+      },
+      {
+        "id": "s13-cloud-docker",
+        "order": 13,
+        "title": "Cloud and Docker network design",
+        "type": "practice",
+        "content_md": "### Subnets on Azure\nEach subnet **reserves 5 addresses**: network, `.1` (gateway), `.2` and `.3` (Azure DNS), broadcast. A /24 subnet has only **251** addresses left; the smallest subnet is /29. AWS also reserves 5.\n\nA typical VNet design:\n```\nVNet:          10.0.0.0/16\n├─ web-subnet: 10.0.1.0/24   (App Gateway, frontend)\n├─ app-subnet: 10.0.2.0/24   (API backend)\n└─ db-subnet:  10.0.3.0/24   (database, accessible only from app-subnet)\n```\nEach subnet has its own NSG; the database only accepts port 1433 from `10.0.2.0/24` and uses a private endpoint.\n\n### Scenarios\n- **VNet peering fails:** two VNets with the same `10.0.0.0/16` range → overlap, and the router can't tell which side `10.0.1.5` belongs to. Plan IP ranges from the start: dev `10.1.0.0/16`, staging `10.2.0.0/16`, production `10.3.0.0/16`.\n- **Enabling Docker breaks the corporate network connection:** the default bridge `172.17.0.0/16` overlaps the company / VPN range → change the Docker daemon's `bip` or `default-address-pools`.\n- **docker-compose:** the API calls the database by **service name** (`Server=db;Port=1433`), not `localhost`, because `localhost` inside a container is the container itself; Docker has an internal DNS that resolves service names.",
+        "question_ids": [
+          "q-net02-015",
+          "q-net02-027",
+          "q-net02-028",
+          "q-net02-029"
+        ]
+      },
+      {
+        "id": "s14-dhcp-static",
+        "order": 14,
+        "title": "DHCP and static IPs",
+        "type": "theory",
+        "content_md": "**DHCP** assigns the IP, mask, gateway, and DNS automatically in 4 **DORA** steps: **Discover** (the client broadcasts to find a DHCP server), **Offer** (the server proposes an IP), **Request** (the client asks to accept that IP), **Acknowledge** (the server confirms). The assigned IP has a **lease** period and is renewed periodically.\n\n**Dynamic IPs** suit end-user devices. **Static IPs** (or DHCP reservations) are needed for things others must reach at a fixed address: servers, printers, gateways, whitelist rules. In the cloud, DNS names or static IPs attached to the resource are commonly used.",
+        "question_ids": [
+          "q-net02-044",
+          "q-net02-045",
+          "q-net02-007"
+        ]
+      }
+    ],
+    "mnemonics": [
+      {
+        "purpose": "Bit values in an octet",
+        "text": "128 64 32 16 8 4 2 1",
+        "mapping": "Add up the 1 bits to get the decimal value"
+      },
+      {
+        "purpose": "Block size",
+        "text": "256 minus the mask",
+        "mapping": "Block size = 256 − the mask value in the interesting octet"
+      },
+      {
+        "purpose": "Common masks in the interesting octet",
+        "text": "128 192 224 240 248 252 254 255",
+        "mapping": "Correspond to 1 to 8 network bits in that octet"
+      },
+      {
+        "purpose": "Private ranges",
+        "text": "10 – 172.16 to 31 – 192.168",
+        "mapping": "10/8, 172.16/12, 192.168/16"
+      },
+      {
+        "purpose": "Send decision",
+        "text": "Same network: send directly; different network: send to the gateway",
+        "mapping": "Compare (IP AND mask) for yourself and for the destination"
+      }
+    ],
+    "diagrams": {
+      "routing_decision": {
+        "type": "flowchart",
+        "description": "A machine deciding whether to send directly or via a gateway.",
+        "nodes": [
+          {
+            "id": "start",
+            "label": "There is a packet to send to a destination IP"
+          },
+          {
+            "id": "and_self",
+            "label": "Compute my IP AND my mask"
+          },
+          {
+            "id": "and_dst",
+            "label": "Compute destination IP AND my mask"
+          },
+          {
+            "id": "compare",
+            "label": "Are the two results equal?",
+            "shape": "decision"
+          },
+          {
+            "id": "arp_dst",
+            "label": "ARP to find the destination machine's MAC"
+          },
+          {
+            "id": "send_direct",
+            "label": "Send the frame straight to the destination machine"
+          },
+          {
+            "id": "has_gw",
+            "label": "Is there a default gateway?",
+            "shape": "decision"
+          },
+          {
+            "id": "arp_gw",
+            "label": "ARP to find the gateway's MAC"
+          },
+          {
+            "id": "send_gw",
+            "label": "Frame: destination MAC = gateway, destination IP = final machine"
+          },
+          {
+            "id": "fail",
+            "label": "Error: No route to host"
+          }
+        ],
+        "edges": [
+          {
+            "from": "start",
+            "to": "and_self"
+          },
+          {
+            "from": "and_self",
+            "to": "and_dst"
+          },
+          {
+            "from": "and_dst",
+            "to": "compare"
+          },
+          {
+            "from": "compare",
+            "to": "arp_dst",
+            "label": "Yes (same network)"
+          },
+          {
+            "from": "arp_dst",
+            "to": "send_direct"
+          },
+          {
+            "from": "compare",
+            "to": "has_gw",
+            "label": "No (different network)"
+          },
+          {
+            "from": "has_gw",
+            "to": "arp_gw",
+            "label": "Yes"
+          },
+          {
+            "from": "arp_gw",
+            "to": "send_gw"
+          },
+          {
+            "from": "has_gw",
+            "to": "fail",
+            "label": "No"
+          }
+        ]
+      },
+      "nat_pat": {
+        "type": "nat_table",
+        "description": "Two laptops with the same source port 52341 share the public IP 113.161.5.9 through PAT.",
+        "inside": [
+          {
+            "device": "Laptop A",
+            "ip_port": "192.168.1.20:52341"
+          },
+          {
+            "device": "Laptop B",
+            "ip_port": "192.168.1.21:52341"
+          }
+        ],
+        "router": {
+          "public_ip": "113.161.5.9",
+          "nat_table": [
+            {
+              "inside": "192.168.1.20:52341",
+              "outside": "113.161.5.9:40001"
+            },
+            {
+              "inside": "192.168.1.21:52341",
+              "outside": "113.161.5.9:40002"
+            }
+          ]
+        },
+        "server": "20.40.1.5:443",
+        "caption": "The server only sees 113.161.5.9 and tells the two machines apart by ports 40001 and 40002."
+      }
+    },
+    "questions": [
+      {
+        "id": "q-net02-001",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "ipv4",
+          "binary"
+        ],
+        "question": "How many bits does IPv4 have? Why does each octet only go up to 255?",
+        "answer_short": "32 bits, 4 octets; each octet is 8 bits, so the maximum is 2^8 − 1 = 255.",
+        "answer_md": "IPv4 has **32 bits**, divided into 4 octets. Each octet has 8 bits, so the maximum value is 2^8 − 1 = **255** (`11111111`). That is why `192.168.1.300` is invalid.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-002",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "classful",
+          "cidr"
+        ],
+        "question": "Why was the Class A, B, C system abandoned?",
+        "answer_short": "Too rigid and wasteful of addresses; CIDR allocates any power-of-2 size.",
+        "answer_md": "The class system has only three fixed sizes, so it wastes addresses: needing 300 addresses means receiving an entire Class B of 65,536 (99.5% wasted). **CIDR** allows any power-of-2 size (for example /23 = 512) and supports route aggregation so that routing tables get smaller.",
+        "follow_ups": [
+          "Where do we still encounter the concept of classes today?"
+        ]
+      },
+      {
+        "id": "q-net02-003",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "medium",
+        "tags": [
+          "subnet",
+          "routing-decision"
+        ],
+        "question": "Can machine A 192.168.1.100/26 and machine B 192.168.1.130/26 talk to each other directly?",
+        "answer_short": "No: /26 has a block size of 64, A is in the .64 network, B is in the .128 network, so they must go through a router.",
+        "answer_md": "No. /26 has a block size of **64**. A is in block 64–127 (network `192.168.1.64`), B is in block 128–191 (network `192.168.1.128`). Verify with an AND on octet 4: `100 AND 192 = 64`, `130 AND 192 = 128`. The two machines are on two different subnets, so the packet must go through the gateway. The trap is that the first three octets are identical.",
+        "follow_ups": [
+          "What if the mask were /24?"
+        ]
+      },
+      {
+        "id": "q-net02-004",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "subnetting"
+        ],
+        "question": "Split the network 10.0.0.0/24 into 4 equal subnets. List the subnets.",
+        "answer_short": "Borrow 2 bits → /26: .0/26, .64/26, .128/26, .192/26.",
+        "answer_md": "4 = 2^2, so borrow 2 more bits: /24 becomes **/26**, each subnet having 64 addresses: `10.0.0.0/26`, `10.0.0.64/26`, `10.0.0.128/26`, `10.0.0.192/26`.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-005",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "subnetting",
+          "azure"
+        ],
+        "question": "You need a subnet to hold 50 servers. Which prefix do you choose?",
+        "answer_short": "Need ≥ 52 addresses → /26 (62 hosts); on Azure minus 5 leaves 59; in practice choose a larger one to allow scaling.",
+        "answer_md": "You need 50 + 2 = 52 addresses; the nearest power of 2 is 64 → **/26** (62 hosts). On Azure, minus 5 addresses leaves 59, which is still enough. But you should choose larger (for example /24) to leave room to scale, because resizing a subnet that already contains resources is a pain.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-006",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "easy",
+        "tags": [
+          "private-ip"
+        ],
+        "question": "Is 172.20.5.1 a public or private IP? What about 172.32.5.1?",
+        "answer_short": "172.20.5.1 is private (range 172.16–172.31); 172.32.5.1 is public.",
+        "answer_md": "`172.20.5.1` is **private** because the `172.16.0.0/12` range spans from 172.16 to **172.31**. `172.32.5.1` is outside that range, so it is **public**.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-007",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "easy",
+        "tags": [
+          "dhcp",
+          "apipa",
+          "debug"
+        ],
+        "question": "A laptop has the IP 169.254.10.5 and can't join the network. What is the problem?",
+        "answer_short": "It couldn't get an IP from DHCP, so it self-assigned a link-local address; check the connection and DHCP, run ipconfig /renew.",
+        "answer_md": "The machine **didn't receive an IP from DHCP** (broken router, loose cable, Wi-Fi not yet authenticated, DHCP out of addresses), so it self-assigned a **link-local** address. It can't reach the Internet. Check the physical connection and the DHCP server, then request a new IP (`ipconfig /renew`).",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-008",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "easy",
+        "tags": [
+          "firewall",
+          "security",
+          "database"
+        ],
+        "question": "A firewall rule allows 0.0.0.0/0 to access port 1433. What is the problem?",
+        "answer_short": "It opens SQL Server to the entire Internet; it should only allow a specific /32 IP, the application subnet, or use a private endpoint.",
+        "answer_md": "`0.0.0.0/0` means **all addresses**, so the database is opened to the entire Internet; bots will scan it and brute-force passwords right away. Only allow specific IPs (`x.x.x.x/32`), the application's subnet, or, best of all, use a **private endpoint**.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-009",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "nat",
+          "security"
+        ],
+        "question": "Is NAT a security mechanism?",
+        "answer_short": "Not really: NAT exists to conserve IPv4; blocking inbound connections is just a side effect and doesn't replace a firewall.",
+        "answer_md": "NAT was created to **conserve IPv4**. A side effect is that it blocks connections initiated from outside, but it doesn't inspect content, can't stop malware an inside machine downloads on its own, and a bad port forwarding rule can open a hole. You still need a firewall.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-010",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "private-ip",
+          "nat"
+        ],
+        "question": "Why can two different homes both have a machine with IP 192.168.1.5 without conflict?",
+        "answer_short": "Private IPs only mean something inside the internal network; on the way to the Internet they are NATed into two different public IPs.",
+        "answer_md": "Private IPs only have meaning **inside each home's internal network**; when going out to the Internet, NAT translates them into two different public IPs. Duplicate private addresses only cause conflicts when the two networks are **directly connected** (VPN, VNet peering).",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-011",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "port",
+          "security"
+        ],
+        "question": "Why shouldn't you expose database ports (1433, 5432) to the Internet?",
+        "answer_short": "Bots constantly scan to brute-force passwords / exploit vulnerabilities; reduce the attack surface.",
+        "answer_md": "Bots continuously scan the Internet for open database ports in order to brute-force passwords or exploit vulnerabilities. A database should only accept connections from the application over a private network or a strict whitelist. Principle: **reduce the attack surface**.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-012",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "port",
+          "reverse-proxy"
+        ],
+        "question": "Can two applications on the same machine both listen on port 80?",
+        "answer_short": "Not on the same IP:port; use a reverse proxy, one IP per app, or containers that map to different ports.",
+        "answer_md": "They can't both listen on the same IP:port. Solutions: give each app its own port and put a **reverse proxy** (Nginx, IIS, YARP) on port 80 that routes by domain name / path; or bind each app to its own IP; or run containers and map them to different host ports.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-013",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "ipv6"
+        ],
+        "question": "Shorten 2001:0db8:0000:0000:0001:0000:0000:0001.",
+        "answer_short": "2001:db8::1:0:0:1",
+        "answer_md": "Drop leading zeros in each group: `2001:db8:0:0:1:0:0:1`. There are two runs of zeros of equal length, but `::` can only be used once; by convention, replace the **first** run: `2001:db8::1:0:0:1`.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-014",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "ipv6",
+          "ipv4"
+        ],
+        "question": "Now that IPv6 exists, why is IPv4 still widely used?",
+        "answer_short": "Migration is expensive; NAT and CIDR extended IPv4's lifespan; the two protocols coexist as dual-stack.",
+        "answer_md": "Migration is very expensive: legacy devices, software, and configuration all have to be replaced. NAT and CIDR have extended IPv4's lifespan enough to remain usable, so the two protocols coexist long-term as **dual-stack**.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-015",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "azure",
+          "vnet",
+          "design"
+        ],
+        "question": "Design a VNet for a system with a web tier, an API, and a database on Azure.",
+        "answer_short": "A non-overlapping /16 VNet; 3 /24 subnets (web, API, DB); NSGs per tier; DB behind a private endpoint.",
+        "answer_md": "Pick the VNet `10.0.0.0/16`, wide enough and not overlapping the networks it will connect to. Split /24 subnets for web, API, and database, leaving free space. Each subnet has an NSG: web only accepts 443 (from the Internet or from Application Gateway), the API only accepts traffic from the web subnet, and the database only accepts 1433 from the API subnet; the database uses a private endpoint. Three key ideas: **leave room to scale, no overlap, permissions per subnet**.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-016",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "hard",
+        "tags": [
+          "subnet",
+          "broadcast"
+        ],
+        "question": "In 192.168.1.0/24, can you assign .0 or .255 to a machine? What about with /23?",
+        "answer_short": "Not with /24. With 192.168.0.0/23, 192.168.0.255 and 192.168.1.0 are valid hosts.",
+        "answer_md": "With /24: `.0` is the network and `.255` is the broadcast, so they can't be assigned. But with `192.168.0.0/23`, `192.168.0.255` and `192.168.1.0` **are valid hosts** because they fall in the middle of the block; the network is `192.168.0.0` and the broadcast is `192.168.1.255`. This question tests whether you understand the underlying principle instead of memorizing.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-017",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "cidr",
+          "firewall"
+        ],
+        "question": "What is /32 used for?",
+        "answer_short": "It represents exactly one IP; often used in firewall rules.",
+        "answer_md": "/32 represents **exactly one IP address**, commonly seen in firewall rules, for example only allowing `203.0.113.10/32` to access SSH.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-018",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "hard",
+        "tags": [
+          "cidr"
+        ],
+        "question": "Can /31 be used, given that subtracting 2 leaves 0 hosts?",
+        "answer_short": "Yes, per RFC 3021, for point-to-point links between two routers.",
+        "answer_md": "Yes. Per **RFC 3021**, /31 is used for **point-to-point links** between two routers; with only two ends, there is no need for a network and broadcast address. This is an exception to the 'subtract 2' formula.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-019",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "easy",
+        "tags": [
+          "nat",
+          "public-ip"
+        ],
+        "question": "Is the public IP you see on a 'what is my IP' site the laptop's IP?",
+        "answer_short": "No, it is the router's public IP (or the ISP's if CGNAT is used); the laptop's IP is private.",
+        "answer_md": "No. That is the public IP of the **router** behind NAT, or the ISP's if CGNAT is used. The laptop's real IP is a private IP, visible with `ipconfig` / `ip addr`.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-020",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "dotnet",
+          "subnet"
+        ],
+        "question": "In .NET, how do you check whether an IP belongs to a subnet?",
+        "answer_short": "From .NET 8: IPNetwork.Parse(\"10.0.2.0/24\").Contains(ip); before that, AND the byte arrays yourself.",
+        "answer_md": "Since .NET 8 there is `System.Net.IPNetwork`: `IPNetwork.Parse(\"10.0.2.0/24\").Contains(IPAddress.Parse(\"10.0.2.15\"))`. Earlier versions require doing the AND on byte arrays yourself. Use case: configuring `KnownNetworks` for forwarded headers (Chapter 1).",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-021",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "nat",
+          "webhook",
+          "dev"
+        ],
+        "question": "A payment gateway can't deliver a webhook to an API running on localhost. Why, and how do you handle it?",
+        "answer_short": "The dev machine is behind NAT and doesn't accept inbound connections from outside; use a tunnel such as ngrok, Dev Tunnels, or Cloudflare Tunnel.",
+        "answer_md": "The API runs on `localhost` **behind NAT**, so outside servers can't initiate connections to it. During development, use a **tunnel** (ngrok, Visual Studio Dev Tunnels, Cloudflare Tunnel) to get a public URL. A tunnel works because your machine initiates the connection **out** to the tunnel server, and requests are sent back in through that connection.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-022",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "easy",
+        "tags": [
+          "whitelist",
+          "public-ip"
+        ],
+        "question": "The Azure database whitelists the office IP; working from home can't connect. Why?",
+        "answer_short": "The home public IP differs from the office's and may change every time the router restarts.",
+        "answer_md": "The whitelist is by **public IP**. The home public IP differs from the office's, and a home ISP may also **change the public IP** every time the router restarts. You need to add the current IP, or use a VPN into the company network / a private endpoint.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-023",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "azure",
+          "outbound-ip",
+          "nat-gateway"
+        ],
+        "question": "A partner only allows registered IPs to call into their system. Your API runs on App Service. What do you provide?",
+        "answer_short": "The App Service's list of outbound IPs; if you need a single static IP, use a NAT Gateway.",
+        "answer_md": "Provide the App Service's **list of outbound IPs** (see the Azure Portal). If you need a single fixed IP, send outbound traffic through a **NAT Gateway** with a static public IP.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-024",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "hard",
+        "tags": [
+          "snat",
+          "azure",
+          "httpclient"
+        ],
+        "question": "An API on Azure occasionally times out when calling a third-party API even though the code has no bugs. What could the cause be?",
+        "answer_short": "SNAT port exhaustion from creating too many new connections; use IHttpClientFactory, private endpoints, NAT Gateway.",
+        "answer_md": "It could be **SNAT port exhaustion**: each outbound connection occupies an SNAT port on the shared outbound IP, and the number of ports is limited. Code that constantly creates new connections (`new HttpClient()` per request) exhausts the ports → intermittent timeouts. Fix: reuse connections with `IHttpClientFactory`, use private endpoints, attach a NAT Gateway.",
+        "follow_ups": [
+          "How do you confirm this is SNAT exhaustion? (The Azure Portal has an SNAT diagnostics tool for App Service)"
+        ]
+      },
+      {
+        "id": "q-net02-025",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "easy",
+        "tags": [
+          "port",
+          "debug"
+        ],
+        "question": "Running the API reports 'address already in use'. What do you do?",
+        "answer_short": "Another process is occupying the port; find it with netstat -ano / lsof -i, then kill it or change the port.",
+        "answer_md": "Another process is already occupying the port, usually an old run. Windows: `netstat -ano | findstr :5000` to get the PID; Linux / macOS: `lsof -i :5000` or `ss -tlnp`. Kill that process or change the port in `launchSettings.json` / `appsettings.json`.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-026",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "ipv6",
+          "localhost",
+          "debug"
+        ],
+        "question": "The server binds 127.0.0.1:5000, and a client calling http://localhost:5000 gets connection refused. Why?",
+        "answer_short": "localhost resolves to ::1 (IPv6) first, and the server only listens on IPv4.",
+        "answer_md": "`localhost` may resolve to `::1` (IPv6) first, while the server only listens on `127.0.0.1` (IPv4) → refused. Call `127.0.0.1` directly, or make the server listen on both IPv4 and IPv6.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-027",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "vnet",
+          "peering",
+          "overlap"
+        ],
+        "question": "Two VNets with the same 10.0.0.0/16 range can't be peered. Why, and how do you prevent it?",
+        "answer_short": "The ranges overlap, so the router can't tell them apart; plan non-overlapping IP ranges for all environments.",
+        "answer_md": "The address ranges **overlap**: the router doesn't know which VNet `10.0.1.5` belongs to. Prevention: plan IPs from the start for all environments and also the office / VPN network, for example dev `10.1.0.0/16`, staging `10.2.0.0/16`, production `10.3.0.0/16`.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-028",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "docker",
+          "overlap"
+        ],
+        "question": "After enabling Docker, I lost connectivity to internal company servers. Why?",
+        "answer_short": "The default bridge 172.17.0.0/16 overlaps the company network range; change bip / default-address-pools.",
+        "answer_md": "Docker creates the bridge `172.17.0.0/16`. If the company network / VPN also uses `172.17.x.x`, the machine misroutes packets into Docker. Change the range in the daemon configuration (`bip` or `default-address-pools`).",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-029",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "easy",
+        "tags": [
+          "docker",
+          "localhost",
+          "dns"
+        ],
+        "question": "In docker-compose, the API connecting to the database via localhost fails. Why?",
+        "answer_short": "localhost inside the container is the API container itself; use the service name (e.g. db) thanks to Docker's internal DNS.",
+        "answer_md": "Each container has its own IP; `localhost` inside the API container is **the API container itself**. Use the **service name**, for example `Server=db;Port=1433`; Docker has an internal DNS that resolves service names to container IPs.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-030",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "routing-decision",
+          "subnet",
+          "arp"
+        ],
+        "question": "When sending a packet, how does a computer decide whether to send directly or via a gateway?",
+        "answer_short": "AND its own IP and the destination IP with its own mask; if equal, ARP for the destination MAC and send directly; if different, ARP for the gateway MAC and send to the gateway.",
+        "answer_md": "(1) Compute `my IP AND my mask`. (2) Compute `destination IP AND my mask`. (3) **Equal** → same network: ARP for the destination machine's MAC and send directly. **Different** → ARP for the **default gateway's** MAC and send the frame to the gateway, with the destination IP still being the final machine. In practice the OS looks up the **routing table** and picks the route with the **longest prefix**; the `0.0.0.0/0` (default) route is used when no more specific route matches.",
+        "follow_ups": [
+          "Do routers on the Internet do the same thing?",
+          "Which command shows the routing table? (`route print`, `ip route`)"
+        ]
+      },
+      {
+        "id": "q-net02-031",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "medium",
+        "tags": [
+          "routing-decision",
+          "mac",
+          "ip"
+        ],
+        "question": "When sending a packet to the Internet via the gateway, what are the destination IP and destination MAC in the frame?",
+        "answer_short": "Destination IP = the final server; destination MAC = the gateway's MAC.",
+        "answer_md": "The **destination IP** is the final server's IP (unchanged). The **destination MAC** is the **default gateway's** MAC, because the MAC is only used to deliver to the next hop. Many people mistakenly think the destination IP is the router's IP.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-032",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "medium",
+        "tags": [
+          "routing-decision",
+          "subnet-mask"
+        ],
+        "question": "When comparing, does the machine use its own subnet mask or the destination's?",
+        "answer_short": "Its own; the machine doesn't know the other side's mask.",
+        "answer_md": "**Its own** mask. The machine doesn't know the destination's mask; it only checks 'if I apply my network boundary to this address, does it belong to my network?'. That is why a misconfigured mask on one machine makes that machine itself decide wrongly.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-033",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "hard",
+        "tags": [
+          "subnet-mask",
+          "misconfiguration",
+          "debug"
+        ],
+        "question": "A machine has a misconfigured subnet mask. What symptoms appear?",
+        "answer_short": "A mask wider than reality: it thinks machines on other networks are local, ARP gets no reply, and it can't connect. A narrower mask: machines on the same LAN get pushed through the router.",
+        "answer_md": "For example, the real network is `192.168.1.0/24` and machine X is mistakenly configured with `/16`. X sends to `192.168.5.10` (another network): X thinks it's the same network, sends an ARP on the LAN, and **nobody replies** → failure even though the router is fine. Conversely, with a mask narrower than reality (e.g. /25), some machines on the same LAN are treated as being on a different network, so packets detour through the router, which may be slow or blocked. Symptom: you can reach one machine but not another in the same place.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-034",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "default-gateway",
+          "debug"
+        ],
+        "question": "What happens if a machine has no default gateway?",
+        "answer_short": "It can still talk to machines on the same subnet but can't reach other networks / the Internet.",
+        "answer_md": "The machine can still send to machines on the **same subnet** (direct delivery via ARP), but for destinations on other networks there is nowhere to forward to, so it reports an error such as 'Destination host unreachable' / 'No route to host'. It can't reach the Internet.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-035",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "routing-table",
+          "longest-prefix-match"
+        ],
+        "question": "What is longest prefix match? Give an example.",
+        "answer_short": "When multiple routes match, choose the route with the longest (most specific) prefix.",
+        "answer_md": "When the destination IP matches multiple rows in the routing table, the router / OS picks the row with the **longest prefix**. Example table: `10.0.0.0/8 → A`, `10.1.0.0/16 → B`, `0.0.0.0/0 → C`. Destination `10.1.5.5` → B; `10.2.0.1` → A; `8.8.8.8` → C. The default /0 route is therefore always the last resort.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-036",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "ipv4-exhaustion",
+          "cidr",
+          "nat",
+          "ipv6"
+        ],
+        "question": "What approaches are there to solve IPv4 exhaustion? Compare them.",
+        "answer_short": "CIDR (allocate just enough), Private + NAT/PAT (reuse), IPv6 (expand to 2^128); they are used together.",
+        "answer_md": "Three approaches: (1) **CIDR / VLSM** allocate just enough, reducing waste (300 hosts need /23 = 512 instead of 65,536), but only slow down exhaustion. (2) **Private + NAT/PAT** reuse addresses: private ranges are reused in every network, and thousands of devices share one public IP; the price is breaking end-to-end. (3) **IPv6** expands to 2^128; a single /64 is already 4.3 billion times the whole of IPv4; the price is migration cost. The Internet today uses all three.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-037",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "cidr",
+          "address-saving"
+        ],
+        "question": "Concretely, how does CIDR save addresses?",
+        "answer_short": "It allows any power-of-2 size: 300 hosts need only a /23 (512) instead of a Class B (65,536).",
+        "answer_md": "Classful only has 256 / 65,536 / 16.7 million. CIDR allows any power-of-2 size. A company with 300 hosts: classful must allocate a Class B (65,236 wasted, 99.5%), while CIDR allocates **/23 = 512** (212 wasted). 2,000 hosts: /21 = 2,048 instead of 65,536. How to choose: the smallest power of 2 ≥ hosts + 2.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-038",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "hard",
+        "tags": [
+          "vlsm",
+          "subnetting"
+        ],
+        "question": "What is VLSM? Give an example.",
+        "answer_short": "Split one block into subnets of different sizes, largest first; for example 100/50/20 machines + a router link fit neatly into one /24.",
+        "answer_md": "VLSM (Variable Length Subnet Mask) uses multiple different prefixes within the same block. Example: the block `200.10.0.0/24`, needing 100, 50, and 20 machines and a router link: `/25` (.0) for 100 machines, `/26` (.128) for 50, `/27` (.192) for 20, `/30` (.224) for the link. In total 232/256 addresses, instead of 1,024 if each department got a /24. **Place the largest subnets first** to avoid overlap.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-039",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "hard",
+        "tags": [
+          "route-aggregation",
+          "supernetting"
+        ],
+        "question": "What is route aggregation (supernetting), and what is its benefit?",
+        "answer_short": "Merge multiple contiguous routes into one shorter prefix (4 × /24 → 1 × /22), making routing tables smaller.",
+        "answer_md": "Merge adjacent blocks into one shorter prefix: `200.10.0.0/24` through `200.10.3.0/24` are advertised as **one** `200.10.0.0/22` entry. It doesn't create more addresses but **reduces the size of the global routing table**, which lets the Internet scale. Condition: the blocks must be contiguous and correctly aligned on the boundary.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-040",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "private-ip",
+          "nat",
+          "pat",
+          "cgnat"
+        ],
+        "question": "Concretely, how do Private IP + NAT save addresses?",
+        "answer_short": "Private ranges are reused in every network; PAT lets many machines share one public IP by changing ports; CGNAT adds a NAT layer at the ISP.",
+        "answer_md": "The three private ranges (~17.9 million addresses) are **reused in every internal network** without consuming public addresses. **PAT** changes the IP and the **source port** and records it in the NAT table, so a company with 5,000 devices needs only 1 to a few public IPs instead of 5,000. **CGNAT**: the ISP adds a second NAT layer using the `100.64.0.0/10` range, with many households sharing one public IP.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-041",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "nat",
+          "tradeoffs"
+        ],
+        "question": "What are the drawbacks of NAT?",
+        "answer_short": "Breaks end-to-end, needs port forwarding (not possible under CGNAT), hurts P2P, hard to trace, NAT table/port limits.",
+        "answer_md": "It breaks the **end-to-end** principle: outside machines can't initiate connections inward, so port forwarding is needed (under CGNAT, users can't configure it themselves). It affects P2P, games, and video calls (STUN/TURN needed). Many people share one IP, so it is hard to trace, and blocking one IP may wrongly block many people. The router must keep state, and the number of ports is limited (SNAT exhaustion).",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-042",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "ipv6",
+          "address-space"
+        ],
+        "question": "How big is IPv6? How does it solve the address problem differently from NAT?",
+        "answer_short": "2^128 addresses; a single /64 is ~4.3 billion times the whole of IPv4; no NAT needed, each device gets its own public IP.",
+        "answer_md": "IPv6 has **2^128 ≈ 3.4 × 10^38** addresses. A standard **/64** subnet has 2^64 addresses, which is 2^32 ≈ **4.3 billion times the entire IPv4 space**. Instead of reusing addresses like NAT, IPv6 **expands the address space**, so each device has its own public address, restoring end-to-end; you still need a firewall because the side effect of NAT blocking inbound connections is gone.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-043",
+        "source": "extra",
+        "type": "concept",
+        "difficulty": "hard",
+        "tags": [
+          "pat",
+          "ports"
+        ],
+        "question": "How many connections can one public IP serve through PAT?",
+        "answer_short": "About 65,000 ports per protocol, and ports can be reused for different destinations, so it can serve a great many devices.",
+        "answer_md": "Each public IP has about **65,000 ports** per protocol (TCP, UDP). Because a connection is distinguished by both the destination IP and port, the same public port can be reused for different destinations, so the number of simultaneous connections in practice is much larger. The practical limit depends on the NAT device and how ports are allocated; in the cloud, the provider allocates a number of SNAT ports to each instance, so they can still run out if connections aren't reused.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-044",
+        "source": "extra",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "dhcp"
+        ],
+        "question": "How does DHCP work?",
+        "answer_short": "4 DORA steps: Discover, Offer, Request, Acknowledge; the IP has a lease period.",
+        "answer_md": "DHCP assigns the IP, mask, gateway, and DNS in 4 **DORA** steps: **Discover** (the client broadcasts to find a server), **Offer** (the server proposes an IP), **Request** (the client asks for that IP), **Acknowledge** (the server confirms). The IP has a **lease** (rental period) and is renewed periodically. Discover uses broadcast because the client doesn't have an IP yet.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-net02-045",
+        "source": "extra",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "static-ip",
+          "dhcp"
+        ],
+        "question": "When do you need a static IP instead of a dynamic one?",
+        "answer_short": "When others must reach it at a fixed address: servers, printers, gateways, whitelist rules.",
+        "answer_md": "Dynamic IPs suit end-user devices. **Static IPs** (or DHCP reservations) are needed for things that must be reached at a fixed address: servers, printers, gateways, whitelist rules. In the cloud, DNS names are commonly used, or a static IP is attached to the resource when a partner needs to whitelist it.",
+        "follow_ups": []
+      }
+    ],
+    "exercises": [
+      {
+        "id": "ex-net02-01",
+        "prompt": "Find the network, broadcast, and host range of 192.168.5.200/27.",
+        "answer_md": "/27 has block size 32; blocks 0, 32, ..., 192, 224 → 200 falls in **192–223**. Network `192.168.5.192`, broadcast `192.168.5.223`, hosts `.193` – `.222` (30 hosts)."
+      },
+      {
+        "id": "ex-net02-02",
+        "prompt": "Are 10.10.10.10 and 10.10.10.70 on the same network with a /26 mask? What about /25?",
+        "answer_md": "/26 (block 64): 10 is in 0–63, 70 is in 64–127 → **different networks**. /25 (block 128): both are in 0–127 → **same network**."
+      },
+      {
+        "id": "ex-net02-03",
+        "prompt": "How many /24 networks does a /16 network contain?",
+        "answer_md": "2^(24 − 16) = **256**."
+      },
+      {
+        "id": "ex-net02-04",
+        "prompt": "You need a subnet for 100 machines on Azure. What is the smallest prefix that works?",
+        "answer_md": "You need 100 + 5 = 105 addresses; 2^7 = 128 ≥ 105 → **/25** (123 usable addresses)."
+      },
+      {
+        "id": "ex-net02-05",
+        "prompt": "Shorten the IPv6 address fe80:0000:0000:0000:0202:b3ff:fe1e:8329.",
+        "answer_md": "`fe80::202:b3ff:fe1e:8329`."
+      },
+      {
+        "id": "ex-net02-06",
+        "prompt": "172.15.1.1, 10.255.0.1, 192.169.1.1: which address is private?",
+        "answer_md": "Only **10.255.0.1**. 172.15 is outside 172.16–172.31; 192.169 is outside 192.168."
+      },
+      {
+        "id": "ex-net02-07",
+        "prompt": "Machine 10.0.0.50/24, gateway 10.0.0.1, sends to 10.0.1.50. Walk through each step: network comparison, who ARP asks, destination MAC and destination IP in the frame.",
+        "answer_md": "My network is `10.0.0.0`; `10.0.1.50 AND 255.255.255.0 = 10.0.1.0` → **different** → send via the gateway. ARP asks for the MAC of **10.0.0.1**. Frame: **destination MAC = the gateway's MAC**, **destination IP = 10.0.1.50**."
+      },
+      {
+        "id": "ex-net02-08",
+        "prompt": "Same question but the mask is /16. How does the result change?",
+        "answer_md": "`10.0.0.50 AND 255.255.0.0 = 10.0.0.0`, `10.0.1.50 AND 255.255.0.0 = 10.0.0.0` → **equal** → send directly. ARP asks for the MAC of **10.0.1.50**; the destination MAC is that machine's MAC."
+      },
+      {
+        "id": "ex-net02-09",
+        "prompt": "Routing table: 172.16.0.0/12 → A, 172.16.8.0/21 → B, 0.0.0.0/0 → C. Where do packets to 172.16.10.5, 172.20.0.1, 1.1.1.1 go?",
+        "answer_md": "`172.16.10.5`: /21 has a block of 8 in octet 3 → block 8–15, and 10 falls in this block → matches /12 and /21 → **B**. `172.20.0.1`: only matches /12 → **A**. `1.1.1.1`: only matches /0 → **C**."
+      },
+      {
+        "id": "ex-net02-10",
+        "prompt": "A company has 3 departments: 60, 25, and 10 machines, and is given 192.168.50.0/24. Split it with VLSM (largest first).",
+        "answer_md": "60 machines need 62 → **/26**: `192.168.50.0/26` (.1–.62). 25 machines need 27 → **/27**: `192.168.50.64/27` (.65–.94). 10 machines need 12 → **/28**: `192.168.50.96/28` (.97–.110). The rest from `192.168.50.112` onward is left over."
+      },
+      {
+        "id": "ex-net02-11",
+        "prompt": "A company needs 1,000 public IPs. What does classful allocate, what does CIDR allocate, and how much is wasted in each case?",
+        "answer_md": "Classful: Class B 65,536 → ~64,536 wasted. CIDR: 1,000 + 2 = 1,002 → 2^10 = 1,024 → **/22**, 22 wasted (plus the 2 special addresses)."
+      }
+    ],
+    "quiz": [
+      {
+        "id": "qz-net02-01",
+        "prompt": "How many usable hosts does /26 have?",
+        "options": [
+          {
+            "id": "a",
+            "text": "64"
+          },
+          {
+            "id": "b",
+            "text": "62"
+          },
+          {
+            "id": "c",
+            "text": "30"
+          },
+          {
+            "id": "d",
+            "text": "126"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "2^6 − 2 = 62."
+      },
+      {
+        "id": "qz-net02-02",
+        "prompt": "When sending a packet to a machine on another network, whose MAC is the destination MAC in the frame?",
+        "options": [
+          {
+            "id": "a",
+            "text": "The final destination machine"
+          },
+          {
+            "id": "b",
+            "text": "Default gateway"
+          },
+          {
+            "id": "c",
+            "text": "DNS server"
+          },
+          {
+            "id": "d",
+            "text": "Broadcast FF:FF:FF:FF:FF:FF"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "The MAC is for the next hop, i.e. the gateway; the destination IP is still the final machine."
+      },
+      {
+        "id": "qz-net02-03",
+        "prompt": "Which address is private?",
+        "options": [
+          {
+            "id": "a",
+            "text": "172.32.0.1"
+          },
+          {
+            "id": "b",
+            "text": "192.169.0.1"
+          },
+          {
+            "id": "c",
+            "text": "172.31.255.1"
+          },
+          {
+            "id": "d",
+            "text": "11.0.0.1"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "172.16.0.0/12 extends up to 172.31.255.255."
+      },
+      {
+        "id": "qz-net02-04",
+        "prompt": "You see an IP of 169.254.x.x on a machine. What is the most common cause?",
+        "options": [
+          {
+            "id": "a",
+            "text": "It was hacked"
+          },
+          {
+            "id": "b",
+            "text": "It couldn't get an IP from DHCP"
+          },
+          {
+            "id": "c",
+            "text": "It is using IPv6"
+          },
+          {
+            "id": "d",
+            "text": "It is running Docker"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "A link-local address is self-assigned when DHCP fails."
+      },
+      {
+        "id": "qz-net02-05",
+        "prompt": "Which approach actually creates more address space?",
+        "options": [
+          {
+            "id": "a",
+            "text": "CIDR"
+          },
+          {
+            "id": "b",
+            "text": "NAT"
+          },
+          {
+            "id": "c",
+            "text": "VLSM"
+          },
+          {
+            "id": "d",
+            "text": "IPv6"
+          }
+        ],
+        "correct_option_id": "d",
+        "explanation": "CIDR/VLSM allocate just enough, NAT reuses; only IPv6 expands to 2^128."
+      },
+      {
+        "id": "qz-net02-06",
+        "prompt": "Which route is chosen for destination 10.1.2.3: 10.0.0.0/8, 10.1.0.0/16, 0.0.0.0/0?",
+        "options": [
+          {
+            "id": "a",
+            "text": "10.0.0.0/8"
+          },
+          {
+            "id": "b",
+            "text": "10.1.0.0/16"
+          },
+          {
+            "id": "c",
+            "text": "0.0.0.0/0"
+          },
+          {
+            "id": "d",
+            "text": "Random"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "Longest prefix match: /16 is the most specific."
+      },
+      {
+        "id": "qz-net02-07",
+        "prompt": "Whose subnet mask does a machine use to compare networks?",
+        "options": [
+          {
+            "id": "a",
+            "text": "The destination's"
+          },
+          {
+            "id": "b",
+            "text": "The router's"
+          },
+          {
+            "id": "c",
+            "text": "Its own"
+          },
+          {
+            "id": "d",
+            "text": "The DNS server's"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "A machine doesn't know the other side's mask; it uses its own."
+      },
+      {
+        "id": "qz-net02-08",
+        "prompt": "How many usable addresses does a /24 subnet have on Azure?",
+        "options": [
+          {
+            "id": "a",
+            "text": "256"
+          },
+          {
+            "id": "b",
+            "text": "254"
+          },
+          {
+            "id": "c",
+            "text": "251"
+          },
+          {
+            "id": "d",
+            "text": "250"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "Azure reserves 5 addresses per subnet."
+      }
+    ],
+    "key_takeaways": [
+      "An IP consists of a network part and a host part; the subnet mask (/n) defines the boundary.",
+      "Number of addresses = 2^(32 − n); calculate quickly with block size = 256 − mask.",
+      "A machine compares its own (IP AND mask) with (destination IP AND my mask): the same network is sent directly via ARP, a different network is sent to the gateway; the destination IP doesn't change and the destination MAC is the gateway's.",
+      "The OS and routers use a routing table with longest prefix match; 0.0.0.0/0 is the default route.",
+      "Three ways to handle IPv4 exhaustion: CIDR/VLSM allocate just enough, Private + NAT/PAT reuse, IPv6 expands; they are used together.",
+      "NAT blocks inbound connections: webhooks need a tunnel, partners need an outbound IP, and watch out for SNAT port exhaustion.",
+      "In the cloud and Docker, plan IP ranges from the start to avoid overlap; split subnets for security segmentation."
+    ],
+    "references": [
+      {
+        "title": "What is a subnet? – Cloudflare Learning Center",
+        "url": "https://www.cloudflare.com/learning/network-layer/what-is-a-subnet/",
+        "type": "article",
+        "note": "A clear explanation of subnets."
+      },
+      {
+        "title": "What is NAT? / Network layer – Cloudflare Learning Center",
+        "url": "https://www.cloudflare.com/learning/",
+        "type": "article",
+        "note": "Look for articles on NAT and IPv6 in the Network layer section."
+      },
+      {
+        "title": "Azure Virtual Network FAQ – Microsoft Learn",
+        "url": "https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-faq",
+        "type": "docs",
+        "note": "Reserved addresses in a subnet, subnet sizing."
+      },
+      {
+        "title": "RFC 1918 – Address Allocation for Private Internets",
+        "url": "https://datatracker.ietf.org/doc/html/rfc1918",
+        "type": "standard",
+        "note": "Defines the private ranges."
+      },
+      {
+        "title": "Computer Networking: A Top-Down Approach (Kurose & Ross)",
+        "url": "https://gaia.cs.umass.edu/kurose_ross/",
+        "type": "book",
+        "note": "The chapter on the Network Layer: IP, CIDR, NAT, IPv6."
+      }
+    ],
+    "next_chapter": {
+      "id": "network-03",
+      "title": "TCP and UDP"
+    }
+  }
+}

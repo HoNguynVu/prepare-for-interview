@@ -4,10 +4,18 @@ import rehypePrettyCode from "rehype-pretty-code";
 import remarkGfm from "remark-gfm";
 import { getSingletonHighlighter } from "shiki";
 
+/** Minimal shape of the hast nodes this plugin builds and inspects. */
+interface HastNode {
+  type: string;
+  tagName?: string;
+  properties?: Record<string, unknown>;
+  children?: HastNode[];
+}
+
 function rehypeCollapsibleSections() {
-  return (tree: any) => {
-    const children: any[] = tree.children ?? [];
-    const result: any[] = [];
+  return (tree: HastNode) => {
+    const children: HastNode[] = tree.children ?? [];
+    const result: HastNode[] = [];
     let i = 0;
 
     while (i < children.length) {
@@ -19,8 +27,8 @@ function rehypeCollapsibleSections() {
         continue;
       }
 
-      const headingId: string | undefined = node.properties?.id;
-      const content: any[] = [];
+      const headingId = node.properties?.id as string | undefined;
+      const content: HastNode[] = [];
       let j = i + 1;
       while (j < children.length) {
         const next = children[j];

@@ -4,7 +4,7 @@ import { cn } from "@/lib/cn";
 /**
  * Minimal renderer for the Markdown subset used by chapter data.
  * Inline: **bold** and `inline code`.
- * Blocks: paragraphs (blank line), ### headings, ``` code fences, GFM tables,
+ * Blocks: paragraphs (blank line), ### headings, ``` or ~~~ code fences, GFM tables,
  * and "-" / "1." lists (nested by indentation). No HTML is ever injected.
  */
 
@@ -54,11 +54,11 @@ interface ListBlock {
 type Block =
   | { kind: "p"; text: string }
   | { kind: "heading"; level: number; text: string }
-  | { kind: "code"; text: string }
+  | { kind: "code"; text: string; lang?: string }
   | { kind: "table"; header: string[]; rows: string[][] }
   | ListBlock;
 
-const FENCE = /^\s*```/;
+const FENCE = /^\s*(```|~~~)\s*([\w+#-]*)/;
 const HEADING = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
 const LIST_ITEM = /^(\s*)([-*]|\d+\.)\s+(.*)$/;
 const TABLE_ROW = /^\s*\|.*\|\s*$/;
@@ -116,12 +116,13 @@ function parseBlocks(text: string): Block[] {
       i++;
       continue;
     }
-    if (FENCE.test(line)) {
+    const fence = FENCE.exec(line);
+    if (fence) {
       const body: string[] = [];
       i++;
-      while (i < lines.length && !FENCE.test(lines[i])) body.push(lines[i++]);
+      while (i < lines.length && lines[i].trim() !== fence[1]) body.push(lines[i++]);
       i++; // closing fence
-      blocks.push({ kind: "code", text: body.join("\n") });
+      blocks.push({ kind: "code", text: body.join("\n"), lang: fence[2] || undefined });
       continue;
     }
     const h = HEADING.exec(line);
@@ -180,15 +181,34 @@ function renderBlock(b: Block, key: number): ReactNode {
           {renderInline(b.text)}
         </h3>
       );
-    case "code":
-      return (
-        <pre
-          key={key}
-          className="overflow-x-auto rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-3 font-mono text-[13px] leading-6 text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
-        >
+    case "code": {
+      const pre = (
+        <pre className="overflow-x-auto rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-3 font-mono text-[13px] leading-6 text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
           <code>{b.text}</code>
         </pre>
       );
+      // Mermaid source duplicates the rendered diagram, so keep it out of the way.
+      if (b.lang === "mermaid") {
+        return (
+          <details key={key} className="group">
+            <summary className="cursor-pointer select-none text-xs font-medium text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300">
+              mermaid
+            </summary>
+            <div className="mt-2">{pre}</div>
+          </details>
+        );
+      }
+      return (
+        <div key={key} className="relative">
+          {b.lang && (
+            <span className="absolute right-2 top-1.5 select-none font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+              {b.lang}
+            </span>
+          )}
+          {pre}
+        </div>
+      );
+    }
     case "table":
       return (
         <div key={key} className="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800">

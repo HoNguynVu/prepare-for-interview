@@ -1,0 +1,406 @@
+---
+title: "Class, Object, Constructor & Key Keywords"
+order: 7
+level: "intermediate"
+description: "Class vs Object, constructor overloading, virtual/override, the base keyword, abstract+sealed, Composition vs Inheritance."
+tags: ["oop", "class", "object", "constructor", "virtual", "composition"]
+---
+
+## Class and Object: Blueprint vs Instance
+
+This is the most basic OOP interview question, but a vague answer will cost you points.
+
+A **Class** is a *blueprint* — it lives in code, describes structure and behavior, and **does not occupy memory** at runtime.  
+An **Object** is a concrete *instance* created from that blueprint, and it **occupies memory** in RAM while the program runs.
+
+```cpp
+// Class: just a definition in code — nothing in RAM yet
+class Car {
+public:
+    std::string color;
+    int speed;
+
+    void accelerate(int amount) { speed += amount; }
+    void brake(int amount) { speed = std::max(0, speed - amount); }
+    void describe() const {
+        std::cout << color << " car, speed: " << speed << std::endl;
+    }
+};
+
+// Object: creates a real instance in memory
+Car myCar;              // object on the stack (freed automatically when it leaves scope)
+myCar.color = "Red";
+myCar.speed = 0;
+
+Car* yourCar = new Car();  // object on the heap (must call delete to free it)
+yourCar->color = "Blue";
+
+// From one class, you can create many completely independent objects
+Car car1, car2, car3;   // 3 separate objects — changing car1 does not affect car2
+car1.color = "Red";
+car2.color = "Green";   // car1 is still "Red"
+```
+
+<Callout type="tip">
+A concise interview answer: *"A Class is a mold on paper; an Object is a real thing cast from that mold — it occupies memory and has its own state. One class can produce any number of objects."*
+</Callout>
+
+---
+
+## Constructor & Constructor Overloading
+
+A **constructor** is a special function that **runs automatically when an object is created**. Characteristics:
+- Has the same name as the class
+- Has no return type (not even `void`)
+- Purpose: assign initial values and ensure the object is in a **valid** state from the very beginning
+
+**Constructor Overloading** = defining multiple constructors with different numbers/types of parameters, giving flexibility when initializing:
+
+```cpp
+class BankAccount {
+    std::string owner;
+    double balance;
+
+public:
+    // Constructor 1: no parameters — default account
+    BankAccount() : owner("Unknown"), balance(0.0) {}
+
+    // Constructor 2: owner name only — balance starts at 0
+    BankAccount(const std::string& name) : owner(name), balance(0.0) {}
+
+    // Constructor 3: full — name and initial balance
+    BankAccount(const std::string& name, double initialBalance)
+        : owner(name), balance(initialBalance) {
+        if (initialBalance < 0)
+            throw std::invalid_argument("Initial balance cannot be negative");
+    }
+
+    void deposit(double amount) {
+        if (amount <= 0) throw std::invalid_argument("Amount must be positive");
+        balance += amount;
+    }
+
+    double getBalance() const { return balance; }
+    std::string getOwner() const { return owner; }
+};
+
+// Usage:
+BankAccount acc1;                        // calls Constructor 1 → Unknown, $0
+BankAccount acc2("Alice");               // calls Constructor 2 → Alice, $0
+BankAccount acc3("Bob", 1000.0);         // calls Constructor 3 → Bob, $1000
+```
+
+<Callout type="note">
+In C++, if you declare no constructor at all, the compiler generates an empty **default constructor** for you. But once you declare any constructor (even just one), the compiler **will no longer** generate the default constructor — you must declare it explicitly if you need it.
+</Callout>
+
+---
+
+## `virtual` and `override` — Required to Override
+
+This is where C++ differs from many other languages: to override a function, the base function **must** be declared `virtual`.
+
+### Without `virtual` = Early Binding (compile-time)
+
+```cpp
+class Animal {
+public:
+    std::string sound() const { return "..."; }  // NOT virtual
+};
+
+class Dog : public Animal {
+public:
+    std::string sound() const { return "Woof!"; }  // only "hides", not an override
+};
+
+Dog dog;
+Animal* ptr = &dog;
+std::cout << ptr->sound();  // "..." — calls Animal::sound()
+// Because ptr is of type Animal* → the compiler decides at build time: call Animal::sound()
+```
+
+### With `virtual` = Late Binding (runtime)
+
+```cpp
+class Animal {
+public:
+    virtual std::string sound() const { return "..."; }  // virtual → late binding
+    virtual ~Animal() {}
+};
+
+class Dog : public Animal {
+public:
+    std::string sound() const override { return "Woof!"; }  // override confirms the overriding
+};
+
+class Cat : public Animal {
+public:
+    std::string sound() const override { return "Meow!"; }
+};
+
+// Polymorphism: one interface, many behaviors
+Animal* animals[] = { new Dog(), new Cat(), new Dog() };
+for (Animal* a : animals) {
+    std::cout << a->sound() << std::endl;  // Woof!, Meow!, Woof!
+    delete a;
+}
+```
+
+**Why should you use the `override` keyword?**
+
+`override` (C++11) doesn't change behavior, but it helps the compiler **catch errors** when you misspell a function name:
+
+```cpp
+class Animal {
+public:
+    virtual std::string sound() const { return "..."; }
+};
+
+class Dog : public Animal {
+public:
+    // ❌ No override — the compiler reports no error even though the name is wrong (typo)
+    std::string sounnd() const { return "Woof!"; }  // typo: "sounnd"
+
+    // ✅ With override — the compiler errors immediately: "sounnd does not override any base class method"
+    std::string sounnd() const override { return "Woof!"; }
+};
+```
+
+---
+
+## The `base` Keyword — Its C++ Equivalent
+
+In C#/Java, the `base`/`super` keyword is used to call a method or constructor of the parent class. In C++, the equivalent syntax is **`ParentClassName::method()`**:
+
+```cpp
+class Animal {
+protected:
+    std::string name;
+
+public:
+    Animal(const std::string& n) : name(n) {}
+
+    virtual void describe() const {
+        std::cout << "Animal: " << name << std::endl;
+    }
+};
+
+class Dog : public Animal {
+    std::string breed;
+
+public:
+    // Call the parent constructor via the initializer list
+    Dog(const std::string& n, const std::string& b)
+        : Animal(n), breed(b) {}  // ← C++ equivalent of base(n) / super(n)
+
+    void describe() const override {
+        Animal::describe();  // ← C++ equivalent of base.describe() / super.describe()
+        std::cout << "Breed: " << breed << std::endl;
+    }
+};
+
+// Output:
+// Animal: Rex
+// Breed: Labrador
+Dog rex("Rex", "Labrador");
+rex.describe();
+```
+
+<Callout type="tip">
+Remember: in C++, calling a parent function is `ParentClass::method()`. You must use this syntax because a plain `this->method()` call goes through the vtable → calls the implementation of the actual class (itself), causing infinite recursion.
+</Callout>
+
+---
+
+## `abstract` + `sealed` — Two Contradictory Concepts
+
+**Interview question:** *"Can you combine `abstract` and `sealed` on a class?"*
+
+**Answer: Absolutely not.** The two ideas cancel each other out:
+
+| Keyword | Meaning |
+|---|---|
+| `abstract` (C#) | **Requires** another class to inherit from it before it can be used |
+| `sealed` (C#) / `final` (C++11) | **Strictly forbids** any other class from inheriting from it |
+
+In C++, the equivalent of `sealed` is **`final`**:
+
+```cpp
+class Base {
+public:
+    virtual void greet() { std::cout << "Hello from Base" << std::endl; }
+};
+
+class Derived final : public Base {  // final: nobody may inherit from Derived
+public:
+    void greet() override { std::cout << "Hello from Derived" << std::endl; }
+};
+
+// ❌ Compile error: cannot derive from 'Derived' because it has final specifier
+class SubDerived : public Derived { };
+```
+
+Deliberately combining `abstract` + `sealed`/`final` is a logic error:
+- `abstract` says: *"I'm incomplete, you must inherit from me to use me"*
+- `final`/`sealed` says: *"Nobody is allowed to inherit from me"*
+
+→ The two requirements completely contradict each other — the compiler will reject it.
+
+---
+
+## Composition vs Inheritance — Favor Composition
+
+This is an important design principle: **"Favor Composition over Inheritance"**.
+
+### The problem with Inheritance (tight coupling)
+
+Inheritance creates very tight dependencies:
+- Changing the base class can **break all derived classes** ("Fragile base class problem")
+- Derived classes depend on the base class's **implementation details**, not just its interface
+- It's very hard to write independent **Unit Tests**
+
+```cpp
+// ❌ Inheritance — rigid, prone to problems
+class FlyingAnimal {
+public:
+    virtual void fly() { std::cout << "Flying..." << std::endl; }
+    virtual void breathe() { std::cout << "Breathing..." << std::endl; }
+};
+
+class Duck : public FlyingAnimal { };         // OK — ducks can fly
+class Penguin : public FlyingAnimal { };      // ❌ Problem: penguins CANNOT fly
+                                              // but still inherit fly() from FlyingAnimal
+                                              // → must override it to throw an exception — ugly!
+```
+
+### Composition (loose coupling)
+
+Composition = "embedding" another class as a member (Has-A), which is far more flexible:
+
+```cpp
+// ✅ Composition — flexible, easy to extend
+class IFlyBehavior {
+public:
+    virtual void fly() = 0;
+    virtual ~IFlyBehavior() {}
+};
+
+class FlyWithWings : public IFlyBehavior {
+public:
+    void fly() override { std::cout << "Flying with wings!" << std::endl; }
+};
+
+class NoFly : public IFlyBehavior {
+public:
+    void fly() override { std::cout << "Cannot fly." << std::endl; }
+};
+
+class Duck {
+    IFlyBehavior* flyBehavior;  // "Has-A" relationship — holds a behavior
+    std::string name;
+
+public:
+    Duck(const std::string& n, IFlyBehavior* fb) : name(n), flyBehavior(fb) {}
+
+    void performFly() { flyBehavior->fly(); }
+
+    // Behavior can be changed at runtime!
+    void setFlyBehavior(IFlyBehavior* fb) { flyBehavior = fb; }
+};
+
+// Usage:
+FlyWithWings wings;
+NoFly noFly;
+
+Duck wildDuck("Wild Duck", &wings);
+wildDuck.performFly();  // "Flying with wings!"
+
+Duck rubberDuck("Rubber Duck", &noFly);
+rubberDuck.performFly();  // "Cannot fly."
+
+// Change behavior at runtime
+wildDuck.setFlyBehavior(&noFly);
+wildDuck.performFly();  // "Cannot fly." — no need to modify the Duck class
+```
+
+<Callout type="tip">
+**Interview question:** "Inheritance or Composition?"
+
+A solid answer: *"I prefer Composition because it gives loose coupling, is easy to test, and lets me change behavior at runtime. I only use Inheritance when the Is-A relationship is genuinely clear — for example, `Dog` is an `Animal` — and when I want to reuse common code through polymorphism."*
+</Callout>
+
+---
+
+## OOP in a Real Backend Project
+
+Real-world applications of OOP concepts in a backend (e.g., a web API):
+
+| OOP concept | Real-world application |
+|---|---|
+| **Interface** | `IUserRepository` — separates data access from business logic |
+| **Abstract Class** | `BaseEntity` — holds `id`, `createdAt` shared by every entity |
+| **Encapsulation** | Domain entities use private setters and validate inside methods |
+| **Polymorphism** | A service uses `IPaymentGateway` — swap Stripe/PayPal without modifying the service |
+| **Composition** | `UserService` holds an `IUserRepository` instead of inheriting from it |
+
+```cpp
+// Mini backend architecture in C++
+
+class IUserRepository {
+public:
+    virtual User* findById(int id) = 0;
+    virtual void save(const User& user) = 0;
+    virtual ~IUserRepository() {}
+};
+
+class BaseEntity {
+protected:
+    int id;
+    std::string createdAt;
+
+public:
+    BaseEntity(int id) : id(id), createdAt("2024-01-01") {}
+    int getId() const { return id; }
+    virtual bool isValid() const = 0;
+};
+
+class User : public BaseEntity {
+    std::string email;  // private — can only be changed via a method with validation
+
+public:
+    User(int id, const std::string& email) : BaseEntity(id) {
+        changeEmail(email);  // validate right at creation
+    }
+
+    void changeEmail(const std::string& newEmail) {
+        if (newEmail.find('@') == std::string::npos)
+            throw std::invalid_argument("Invalid email format");
+        this->email = newEmail;
+    }
+
+    std::string getEmail() const { return email; }
+
+    bool isValid() const override {
+        return !email.empty() && email.find('@') != std::string::npos;
+    }
+};
+
+class UserService {
+    IUserRepository* repo;  // Composition — holds the repository via an interface
+
+public:
+    UserService(IUserRepository* r) : repo(r) {}
+
+    User* getUser(int id) { return repo->findById(id); }
+
+    void createUser(int id, const std::string& email) {
+        User newUser(id, email);
+        if (!newUser.isValid()) throw std::invalid_argument("Invalid user data");
+        repo->save(newUser);
+    }
+};
+```
+
+<Callout type="note">
+This is a common architecture in real backend projects: `UserService` knows nothing about the database — it only talks through `IUserRepository`. The result: easy to test (inject a fake repo), easy to swap databases, and business logic is completely independent of infrastructure.
+</Callout>

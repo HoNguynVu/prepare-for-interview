@@ -1,0 +1,55 @@
+---
+title: "Hashing Passwords the Right Way"
+order: 3
+level: "intermediate"
+description: "Why MD5/SHA-1 are wrong, and why bcrypt/argon2 are right."
+tags: ["auth", "hashing", "security"]
+---
+
+## Why not store raw passwords?
+
+If the DB leaks → every user *on every site that reuses the same password* is exposed.
+
+→ You must **hash** the password before storing it.
+
+## Why are MD5, SHA-1, SHA-256 wrong?
+
+- **Too fast.** Attackers can brute-force billions of hashes per second on GPUs.
+- No built-in **salt** → vulnerable to rainbow tables.
+- MD5/SHA-1 have collisions → they are *broken*.
+
+## Right: bcrypt, scrypt, argon2
+
+Common traits:
+
+- **Deliberately slow** (tunable work factor).
+- Automatically generate a random **salt**, stored together with the hash.
+- Resistant to GPU/ASIC attacks (scrypt/argon2 also use lots of memory).
+
+```python
+import bcrypt
+hashed = bcrypt.hashpw(password.encode(), bcrypt.gensalt(rounds=12))
+# verify
+bcrypt.checkpw(password.encode(), hashed)
+```
+
+`rounds=12` → ~250ms to hash. Too fast = not slow enough to hinder attackers; too slow = annoying for users.
+
+## Comparison
+
+| Algorithm | Year | Strong against |
+|---|---|---|
+| bcrypt | 1999 | CPU brute-force (old standard but still fine) |
+| scrypt | 2009 | Memory-hard, resists ASICs |
+| **argon2id** | 2015 | Current recommendation (PHC winner) |
+
+<Callout type="warning">
+**Pepper** ≠ salt. A pepper is a shared secret stored outside the DB (ENV/HSM). Benefit: if the DB leaks but the pepper doesn't → you're still safe. Drawback: hard to rotate.
+</Callout>
+
+## Best practices
+
+- Argon2id with memory ≥ 19MB, iterations ≥ 2, parallelism = 1.
+- Or bcrypt with cost = 12 (from 2025 onward, use 13).
+- Rate limit + lockout after N attempts.
+- Watch for *credential stuffing* via HaveIBeenPwned.

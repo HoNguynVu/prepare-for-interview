@@ -9,8 +9,29 @@ export interface TocItem {
   depth: number;
 }
 
+/** Headings live inside collapsed sections; open every section that contains the target. */
+function openSectionsAround(id: string) {
+  let el = document.getElementById(decodeURIComponent(id))?.closest("details");
+  while (el) {
+    el.open = true;
+    el = el.parentElement?.closest("details") ?? null;
+  }
+}
+
 export function TableOfContents({ items, label }: { items: TocItem[]; label: string }) {
   const [active, setActive] = useState<string | null>(null);
+
+  useEffect(() => {
+    const open = () => {
+      const hash = window.location.hash.slice(1);
+      if (!hash) return;
+      openSectionsAround(hash);
+      document.getElementById(decodeURIComponent(hash))?.scrollIntoView();
+    };
+    open();
+    window.addEventListener("hashchange", open);
+    return () => window.removeEventListener("hashchange", open);
+  }, []);
 
   useEffect(() => {
     if (items.length === 0) return;
@@ -41,10 +62,7 @@ export function TableOfContents({ items, label }: { items: TocItem[]; label: str
           <li key={it.id} style={{ paddingLeft: `${(it.depth - 1) * 12}px` }}>
             <a
               href={`#${it.id}`}
-              onClick={() => {
-                const el = document.getElementById(it.id);
-                if (el?.tagName === "DETAILS") (el as HTMLDetailsElement).open = true;
-              }}
+              onClick={() => openSectionsAround(it.id)}
               className={cn(
                 "-ml-px block border-l border-transparent py-0.5 pl-3 text-xs transition",
                 active === it.id
