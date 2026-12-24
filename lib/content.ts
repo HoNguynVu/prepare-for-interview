@@ -34,20 +34,27 @@ interface LessonFile {
 }
 
 /**
- * Lesson files of a topic, keyed by slug. Structured chapters (.json) are written once
- * (in the fallback locale) and are shared with locales that have no translation yet.
+ * Lesson files of a topic, keyed by slug. JSON chapter filenames may end with their
+ * locale code. Vietnamese JSON chapters fill in when a translation is missing.
  */
 const getLessonFiles = cache((locale: Locale, topic: TopicId): Map<string, LessonFile> => {
   const out = new Map<string, LessonFile>();
   const scan = (loc: Locale, onlyJson: boolean) => {
     const dir = path.join(CONTENT_ROOT, loc, topic);
     if (!fs.existsSync(dir)) return;
+    const localizedSuffix = `-${loc}.json`;
     for (const f of fs.readdirSync(dir)) {
       const ext = path.extname(f);
       if (![".mdx", ".md", ".json"].includes(ext)) continue;
       if (onlyJson && ext !== ".json") continue;
-      const slug = f.slice(0, -ext.length);
-      if (!out.has(slug)) out.set(slug, { file: path.join(dir, f), locale: loc });
+      const isLocalizedJson = f.endsWith(localizedSuffix);
+      const slug = f.slice(0, -(isLocalizedJson ? localizedSuffix.length : ext.length));
+      const existing = out.get(slug);
+
+      // The original filename takes precedence over a suffixed file in the same locale.
+      if (!existing || (existing.locale === loc && !isLocalizedJson && existing.file.endsWith(localizedSuffix))) {
+        out.set(slug, { file: path.join(dir, f), locale: loc });
+      }
     }
   };
   scan(locale, false);

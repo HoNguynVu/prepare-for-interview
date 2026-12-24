@@ -1,0 +1,954 @@
+{
+  "schema_version": "1.0",
+  "course": {
+    "id": "network-interview",
+    "title": "Networking & APIs for Backend Interviews",
+    "description": "Computer networking and API design knowledge needed for Backend Intern / Junior Developer interviews, tied to real-world ASP.NET Core and Azure.",
+    "planned_chapters": [
+      {
+        "order": 1,
+        "id": "network-01",
+        "title": "The OSI and TCP/IP Models"
+      },
+      {
+        "order": 2,
+        "id": "network-02",
+        "title": "IP, Subnet, NAT and Port"
+      },
+      {
+        "order": 3,
+        "id": "network-03",
+        "title": "TCP and UDP"
+      },
+      {
+        "order": 4,
+        "id": "network-04",
+        "title": "DNS"
+      },
+      {
+        "order": 5,
+        "id": "network-05",
+        "title": "HTTP"
+      },
+      {
+        "order": 6,
+        "id": "network-06",
+        "title": "HTTPS and TLS"
+      },
+      {
+        "order": 7,
+        "id": "network-07",
+        "title": "What Happens When You Type a URL and Press Enter"
+      },
+      {
+        "order": 8,
+        "id": "network-08",
+        "title": "RESTful APIs: Fundamentals to Advanced"
+      },
+      {
+        "order": 9,
+        "id": "network-09",
+        "title": "Cookie, Session, JWT, CORS, OAuth2/OIDC"
+      },
+      {
+        "order": 10,
+        "id": "network-10",
+        "title": "Load Balancer, Reverse Proxy, CDN, Caching"
+      }
+    ]
+  },
+  "chapter": {
+    "id": "network-08",
+    "order": 8,
+    "slug": "restful-api",
+    "title": "RESTful APIs: Fundamentals to Advanced",
+    "subtitle": "Backend communication standards: Endpoint design, HTTP Methods, Idempotency, Status Codes, and production architecture.",
+    "level": "beginner-advanced",
+    "estimated_study_minutes": 120,
+    "learning_objectives": [
+      "Explain the essence of APIs, REST, and the 6 architectural constraints of RESTful systems.",
+      "Clearly distinguish the roles and usage of Path Params, Query Parameters, Request Body, and Headers.",
+      "Explain the technical and semantic reasons why POST/PUT/PATCH should not pass creation/update payloads via URLs.",
+      "Master the 5 core HTTP Methods along with Idempotency and Safety properties.",
+      "Apply the 5 golden rules of URL naming, design Parent-Child relationships (Nested vs. Flat URLs), and handle Non-CRUD actions.",
+      "Accurately use HTTP Status Code groups (2xx, 3xx, 4xx, 5xx) and standardize error responses via RFC 7807 (Problem Details).",
+      "Understand and apply advanced techniques: Pagination (Offset vs. Cursor), Versioning, Rate Limiting, Caching (ETag), and HATEOAS."
+    ],
+    "sections": [
+      {
+        "id": "s1-rest-fundamentals",
+        "order": 1,
+        "title": "What are REST and RESTful APIs? The 6 Core Constraints",
+        "type": "theory",
+        "content_md": "**API (Application Programming Interface)** is the communication bridge between a Client (Frontend, Mobile App, external service) and a Server (Backend).\n\n**REST (Representational State Transfer)** is not a protocol or library, but an **architectural style** introduced by Roy Fielding in 2000. An API that adheres to REST principles is called a **RESTful API**.\n\n**The 6 constraints of REST:**\n1. **Client-Server:** Separates user interface concerns from data storage/processing concerns so both evolve independently.\n2. **Stateless:** The server stores no client session state between requests. Every request must contain all necessary context (tokens, parameters) to be processed independently.\n3. **Cacheable:** Responses must explicitly declare whether they can be cached (`Cache-Control`, `ETag`) to reduce server load.\n4. **Uniform Interface:** Identifies resources via URIs (plural nouns), manipulates them through standard HTTP Methods, and exchanges uniform representations (JSON).\n5. **Layered System:** A client cannot ordinarily tell whether it is connected directly to the end server or to an intermediary like a Load Balancer, API Gateway, or CDN.\n6. **Code on Demand (Optional):** Servers can temporarily extend client functionality by transferring executable logic (e.g., JavaScript).",
+        "key_points": [
+          "**Resource-Based:** Everything is modeled as a resource (User, Order, Product) identified by plural noun URLs (`/students`, never verbs like `/getStudents`).",
+          "**Statelessness enables Horizontal Scaling:** Because servers store no session state in RAM, a Load Balancer can route consecutive requests from the same user to any server instance."
+        ],
+        "analogy": "A Restaurant: The Menu (API Contract) lists available dishes; the Customer (Client) orders via the Waiter (HTTP Request) without entering the Kitchen (Server/Database) to cook.",
+        "question_ids": [
+          "q-rest-001",
+          "q-rest-002",
+          "q-rest-025"
+        ]
+      },
+      {
+        "id": "s2-http-methods-idempotency",
+        "order": 2,
+        "title": "HTTP Methods, Safety, and Idempotency",
+        "type": "theory",
+        "content_md": "In RESTful APIs, the HTTP Method expresses the **action** performed on a resource. Two crucial concepts in backend interviews are **Safety** and **Idempotency**:\n\n* **Safe Method:** Calling the API does not alter the state of data on the server (read-only).\n* **Idempotent Method:** Calling the API **once or N times** with the exact same input results in the **exact same final resource state on the server**.",
+        "key_points": [
+          "**GET:** Retrieves data. Safe = Yes, Idempotent = Yes.",
+          "**POST:** Creates a new resource. Safe = No, Idempotent = **No** (calling it twice creates two distinct orders/records).",
+          "**PUT:** Replaces/updates the **entire** resource at a specific ID. Safe = No, Idempotent = **Yes** (overwriting a record 10 times with the same JSON object yields the exact same DB state).",
+          "**PATCH:** Partially updates a resource (only the fields sent). Safe = No, Idempotent = **Not guaranteed** (sending `{\"status\": \"PAID\"}` is idempotent, but sending `{\"operation\": \"increment_age\"}` is not).",
+          "**DELETE:** Removes a resource. Safe = No, Idempotent = **Yes** (the first call returns `204`, the second returns `404`, but the final server state remains that the resource does not exist)."
+        ],
+        "examples": [
+          "`PUT /students/101` with full fields `{ \"name\": \"An\", \"age\": 21, \"major\": \"IT\" }` -> Overwrites the entire student 101 record.",
+          "`PATCH /students/101` with `{ \"age\": 22 }` -> Updates only `age`, leaving `name` and `major` intact."
+        ],
+        "question_ids": [
+          "q-rest-003",
+          "q-rest-004",
+          "q-rest-005",
+          "q-rest-018"
+        ]
+      },
+      {
+        "id": "s3-data-locations",
+        "order": 3,
+        "title": "Where to Place Data: Path Params, Query Parameters, Body, and Headers",
+        "type": "theory",
+        "content_md": "Consider a full API URL: `https://api.example.com/v1/students/101?subject=math&sort=asc`\n\n1. **Path Params (`/101`):** Embedded directly in the URL path. Used to **uniquely identify (ID)** an existing resource. Missing or invalid IDs result in `404 Not Found`.\n2. **Query Parameters (`?subject=math&sort=asc`):** Placed after `?` and joined by `&`. Used for **optional** parameters such as filtering, searching, sorting, and pagination.\n3. **Request Body:** Carried inside the HTTP message payload (typically JSON). Holds large, structured data used to create (`POST`) or update (`PUT`/`PATCH`) resources.\n4. **HTTP Headers:** Carry request metadata such as `Authorization` (Token), `Content-Type` (payload format), `Accept` (desired response format), and `Idempotency-Key`.",
+        "key_points": [
+          "**Why shouldn't POST/PUT/PATCH pass creation/update payloads via URL (Params/Query)?**\n  1. **Security:** URLs appear in browser address bars, browser history, proxy caches, and server access logs (exposing passwords or sensitive data).\n  2. **Length Limits:** Browsers and web servers cap URL lengths (~2,048 characters); large payloads get truncated.\n  3. **Data Structure:** URLs only support flat `key=value` strings; Request Bodies support nested JSON/XML, arrays, typed primitives, and binary files.\n  4. **REST Semantics:** Path Params identify *existing* resources with IDs; Query Params filter collections rather than carrying storage payloads."
+        ],
+        "examples": [
+          "**Anti-pattern:** `POST /courses/lessons?courseId=42` (mixes a mandatory parent identifier `courseId` with optional filtering query parameters).",
+          "**Standard 1 (Hierarchical):** `POST /courses/42/lessons` + lesson payload in JSON Body.",
+          "**Standard 2 (Flat URL):** `POST /lessons` + `{ \"courseId\": 42, \"title\": \"REST API\" }` in JSON Body."
+        ],
+        "question_ids": [
+          "q-rest-006",
+          "q-rest-007",
+          "q-rest-008",
+          "q-rest-019"
+        ]
+      },
+      {
+        "id": "s4-url-design-rules",
+        "order": 4,
+        "title": "Golden Rules of URL Design: Nested vs. Flat URLs and Non-CRUD Actions",
+        "type": "theory",
+        "content_md": "**5 Core URL Syntax Rules:**\n1. Use **plural nouns**, never verbs (`/users`, not `/getAllUsers`).\n2. Use **lowercase** letters and **hyphens (`-`)** to separate words (`/order-items`, avoiding `order_items` or `orderItems`).\n3. Do not include a trailing slash (`/users`, not `/users/`).\n4. Do not include file extensions (`.json`, `.xml`) — use the `Accept` header.\n5. Include explicit API versioning (`/api/v1/users`).\n\n**Parent-Child Relationships (Nested URL vs. Flat URL):**\n* **Nested URL (`/courses/42/lessons`):** Use when the child cannot exist independently of the parent and you are operating on that parent's sub-collection (listing or adding lessons to course 42). **Rule: Nest at most 2 levels deep.**\n* **Flat URL (`/lessons/999`):** Once a child resource has a globally unique ID, switch to a flat URL for reading, updating, or deleting (`PATCH /lessons/999`, `DELETE /lessons/999`) rather than deep paths like `/universities/1/courses/42/lessons/999`.\n\n**Handling Non-CRUD Actions:**\n1. **Noun-ify the action (Create a state/event resource):** Cancel an order -> `POST /orders/123/cancellations`; Pay -> `POST /orders/123/payments`; Login -> `POST /auth/tokens`.\n2. **Update status via PATCH:** Activate an account -> `PATCH /users/101` with `{ \"status\": \"ACTIVE\" }`.\n3. **Controller Pattern (Acceptable verb exception with POST):** Use only for pure command execution that produces no new stored resource: `POST /users/101/resend-verification-email`, `POST /reports/export`.",
+        "question_ids": [
+          "q-rest-009",
+          "q-rest-010",
+          "q-rest-011",
+          "q-rest-020"
+        ]
+      },
+      {
+        "id": "s5-status-codes-error-handling",
+        "order": 5,
+        "title": "HTTP Status Codes and Standardized Error Handling (RFC 7807)",
+        "type": "theory",
+        "content_md": "A backend must never return `200 OK` wrapping `{ \"error\": true, \"message\": \"Not found\" }`. Always use accurate HTTP Status Codes:\n\n* **2xx (Success):** `200 OK` (GET/PUT/PATCH), `201 Created` (POST creation succeeded, ideally with a `Location` header), `202 Accepted` (async request queued for background processing), `204 No Content` (DELETE succeeded, empty body).\n* **3xx (Redirection):** `301 Moved Permanently`, `304 Not Modified` (used with ETag/Caching).\n* **4xx (Client Errors):**\n  * `400 Bad Request`: Malformed JSON syntax, missing required headers/parameters.\n  * `401 Unauthorized`: Unauthenticated (missing, invalid, or expired token).\n  * `403 Forbidden`: Authenticated (server knows who you are) but lacking permissions/role.\n  * `404 Not Found`: Invalid URL or resource ID does not exist.\n  * `405 Method Not Allowed`: Valid URL but unsupported HTTP Method (e.g., `DELETE /users`).\n  * `409 Conflict`: Resource state conflict (e.g., duplicate email registration or optimistic concurrency mismatch).\n  * `422 Unprocessable Entity`: Valid JSON syntax, but fails business/domain validation (e.g., check-out date earlier than check-in date).\n  * `429 Too Many Requests`: Rate limit exceeded.\n* **5xx (Server Errors):** `500 Internal Server Error` (unhandled server exception), `502 Bad Gateway` (reverse proxy received an invalid response from upstream), `503 Service Unavailable` (overloaded/maintenance), `504 Gateway Timeout`.",
+        "key_points": [
+          "**RFC 7807 (Problem Details for HTTP APIs):** An industry standard (built into ASP.NET Core via `ProblemDetails`) defining a uniform JSON error payload with `type`, `title`, `status`, `detail`, `instance`, and `errors`."
+        ],
+        "examples": [
+          "```json\n{\n  \"type\": \"https://example.com/probs/out-of-credit\",\n  \"title\": \"You do not have enough credit.\",\n  \"status\": 422,\n  \"detail\": \"Your current balance is 30, but that costs 50.\",\n  \"instance\": \"/account/12345/msgs/abc\"\n}\n```"
+        ],
+        "question_ids": [
+          "q-rest-012",
+          "q-rest-013",
+          "q-rest-014",
+          "q-rest-021"
+        ]
+      },
+      {
+        "id": "s6-advanced-rest",
+        "order": 6,
+        "title": "Advanced RESTful Concepts (Production & System Design)",
+        "type": "theory",
+        "content_md": "To run APIs reliably at production scale, Backend Engineers must master 5 advanced techniques:\n\n1. **Pagination: Offset-based vs. Cursor-based**\n   * **Offset (`?page=2&limit=20` -> SQL `OFFSET 20 LIMIT 20`):** Simple to implement and supports jumping to arbitrary page numbers. **Drawbacks:** Degrades at deep offsets (DB must scan and discard millions of rows) and suffers from duplicate/skipped items when new records are inserted.\n   * **Cursor / Keyset (`?cursor=eyJpZCI6MTAwfQ==&limit=20` -> SQL `WHERE id > 100 LIMIT 20`):** Constant fast lookup via DB indexes and immune to drift in real-time feeds (ideal for Infinite Scroll like Facebook/TikTok). **Drawback:** Cannot jump directly to page 50.\n\n2. **API Versioning:**\n   * **URI Path:** `/api/v1/products` (Most popular, easy to cache and debug).\n   * **Query Param:** `/api/products?version=1`.\n   * **Custom Header:** `X-API-Version: 1` or Media Type Versioning `Accept: application/vnd.company.v1+json` (Keeps URLs clean but harder to test in browsers).\n\n3. **HTTP Caching & Optimistic Concurrency with `ETag`:**\n   * The server returns an `ETag: \"v1-hash-abc\"` header representing the resource's version hash.\n   * **Bandwidth Saving:** Client sends `If-None-Match: \"v1-hash-abc\"`. If unchanged, the server responds with `304 Not Modified` (empty body).\n   * **Preventing Lost Updates:** When two users edit the same record, Client B sends `PUT /orders/1` with `If-Match: \"v1-hash-abc\"`. If Client A already updated it to `v2`, the server rejects Client B with `412 Precondition Failed`.\n\n4. **Idempotency-Key for `POST` (Payments, Order Creation):**\n   * Because `POST` is not inherently idempotent, network retries can double-charge a customer. Solution: The client generates a UUID v4 and sends `Idempotency-Key: <uuid>`. The server stores the key in Redis; duplicate requests return the cached response without re-executing business logic.\n\n5. **HATEOAS (Hypermedia as the Engine of Application State):**\n   * Level 3 of the Richardson Maturity Model. Responses include `_links` guiding the client on valid next actions based on current state (e.g., a `PENDING` order includes `pay` and `cancel` links, while a `SHIPPED` order only exposes `track`).",
+        "question_ids": [
+          "q-rest-015",
+          "q-rest-016",
+          "q-rest-017",
+          "q-rest-022",
+          "q-rest-023",
+          "q-rest-024"
+        ]
+      }
+    ],
+    "summary_table": {
+      "columns": [
+        "HTTP Method",
+        "CRUD Action",
+        "Safe?",
+        "Idempotent?",
+        "Request Body?",
+        "Standard Status Codes"
+      ],
+      "rows": [
+        [
+          "GET",
+          "Read",
+          "Yes",
+          "Yes",
+          "No",
+          "200 OK / 404 Not Found"
+        ],
+        [
+          "POST",
+          "Create",
+          "No",
+          "No (use Idempotency-Key)",
+          "Yes",
+          "201 Created / 400 / 422"
+        ],
+        [
+          "PUT",
+          "Update (Full Replace)",
+          "No",
+          "Yes",
+          "Yes",
+          "200 OK / 204 No Content"
+        ],
+        [
+          "PATCH",
+          "Update (Partial)",
+          "No",
+          "Not guaranteed",
+          "Yes",
+          "200 OK / 204 No Content"
+        ],
+        [
+          "DELETE",
+          "Delete",
+          "No",
+          "Yes",
+          "Usually no",
+          "204 No Content / 404"
+        ]
+      ],
+      "footnote": "*Note: While HTTP specifications technically do not forbid bodies on GET/DELETE, modern proxies, CDNs, and frameworks often strip or reject them."
+    },
+    "mnemonics": [
+      {
+        "purpose": "Distinguishing 401 vs. 403",
+        "text": "401 = Who are you? (Unauthenticated) | 403 = I know who you are, but NO! (Unauthorized / Forbidden)",
+        "mapping": "401 Authentication -> 403 Authorization"
+      },
+      {
+        "purpose": "4 Levels of the Richardson Maturity Model",
+        "text": "Level 0: Swamp of POX (1 URL, all POST) -> Level 1: Resources (Multiple URLs) -> Level 2: HTTP Verbs & Status Codes -> Level 3: HATEOAS",
+        "mapping": "Most production APIs target Level 2; clean Level 2 compliance is widely considered proper RESTful design."
+      }
+    ],
+    "header_sizes": [
+      {
+        "header": "Authorization",
+        "size": "Bearer <JWT_Token> (User authentication)"
+      },
+      {
+        "header": "Content-Type",
+        "size": "application/json (Outgoing payload media type)"
+      },
+      {
+        "header": "Accept",
+        "size": "application/json (Desired response media type)"
+      },
+      {
+        "header": "Idempotency-Key",
+        "size": "UUID v4 (Prevents duplicate POST execution)"
+      },
+      {
+        "header": "ETag / If-None-Match",
+        "size": "Hash string (Caching & Optimistic Locking)"
+      }
+    ],
+    "diagrams": {
+      "encapsulation": {
+        "description": "Standard RESTful request lifecycle across Backend architectural layers (ASP.NET Core / Node.js).",
+        "rows": [
+          {
+            "layer": "Client",
+            "pdu": "HTTP Request",
+            "blocks": [
+              {
+                "label": "POST /api/v1/orders",
+                "role": "header"
+              },
+              {
+                "label": "Headers (Auth, Idempotency-Key)",
+                "role": "header"
+              },
+              {
+                "label": "JSON Body",
+                "role": "data"
+              }
+            ]
+          },
+          {
+            "layer": "API Gateway / WAF",
+            "pdu": "Security & Routing",
+            "blocks": [
+              {
+                "label": "Rate Limiting",
+                "role": "header"
+              },
+              {
+                "label": "TLS Termination",
+                "role": "header"
+              },
+              {
+                "label": "Route to Service",
+                "role": "data"
+              }
+            ]
+          },
+          {
+            "layer": "Middleware Pipeline",
+            "pdu": "Cross-Cutting",
+            "blocks": [
+              {
+                "label": "AuthN/AuthZ (401/403)",
+                "role": "header"
+              },
+              {
+                "label": "Idempotency Check",
+                "role": "header"
+              },
+              {
+                "label": "Model Validation (400/422)",
+                "role": "data"
+              }
+            ]
+          },
+          {
+            "layer": "Controller & Service",
+            "pdu": "HTTP Response",
+            "blocks": [
+              {
+                "label": "201 Created",
+                "role": "header"
+              },
+              {
+                "label": "Location: /api/v1/orders/99",
+                "role": "header"
+              },
+              {
+                "label": "JSON Resource",
+                "role": "data"
+              }
+            ]
+          }
+        ],
+        "legend": {
+          "header": "Metadata / Infrastructure & security processing",
+          "data": "Core business payload"
+        }
+      }
+    },
+    "questions": [
+      {
+        "id": "q-rest-001",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "rest",
+          "stateless",
+          "scalability"
+        ],
+        "question": "What does Statelessness mean in a RESTful API, and what is its primary benefit?",
+        "answer_short": "The server stores no client session state; each request carries all required context (e.g., JWT), enabling seamless Horizontal Scaling.",
+        "answer_md": "**Statelessness** means the server does not retain any client session state between requests. Every request must be self-contained and carry all information needed to process it (such as a JWT in the `Authorization` header).\n\n**Primary benefit:** Seamless **Horizontal Scaling**. When 10 server instances sit behind a Load Balancer, request 1 can hit Server A and request 2 can hit Server B without requiring shared session memory or sticky sessions.",
+        "follow_ups": [
+          "If using stateless JWTs, how do you immediately revoke a token when a user logs out or gets banned?"
+        ]
+      },
+      {
+        "id": "q-rest-002",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "rest",
+          "http",
+          "basics"
+        ],
+        "question": "Are REST and HTTP the same thing?",
+        "answer_short": "No. HTTP is a transport/application protocol; REST is an architectural style that commonly leverages HTTP.",
+        "answer_md": "No. **HTTP** is an application-layer network protocol defining how clients and servers format and transmit messages. **REST** is a set of architectural constraints for designing distributed hypermedia systems. REST is typically implemented over HTTP because HTTP's verbs (`GET`, `POST`, `PUT`, `DELETE`), status codes, and caching headers align naturally with REST principles.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-003",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "put",
+          "patch",
+          "http-methods"
+        ],
+        "question": "What is the difference between PUT and PATCH, and when should you use each?",
+        "answer_short": "PUT replaces/overwrites the entire resource; PATCH applies a partial update to only the specified fields.",
+        "answer_md": "**PUT** requires the client to send a **complete representation** of the resource to overwrite the existing record. Omitting a field in a PUT payload may reset it to `null` or its default value.\n\n**PATCH** only requires sending the **delta (changed fields)** (e.g., `{\"phoneNumber\": \"0909123456\"}`), saving bandwidth and reducing conflict risks when multiple clients update different fields concurrently.",
+        "follow_ups": [
+          "Can PUT be used to create a new resource (Upsert)? (Yes, if the client specifies the resource URI/ID and the server returns 201 Created)"
+        ]
+      },
+      {
+        "id": "q-rest-004",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "idempotency",
+          "http-methods",
+          "reliability"
+        ],
+        "question": "What is Idempotency, and which HTTP Methods are idempotent?",
+        "answer_short": "An operation is idempotent if executing it once or multiple times yields the exact same server state. GET, PUT, DELETE, HEAD, and OPTIONS are idempotent.",
+        "answer_md": "An operation is **idempotent** if performing it once or N consecutive times results in the **same final resource state on the server**.\n\n* **Idempotent:** `GET`, `HEAD`, `OPTIONS`, `PUT` (overwriting with identical data produces the same state), `DELETE` (first call deletes it, subsequent calls return `404`, yet the final state remains deleted).\n* **Non-Idempotent:** `POST` (each call creates a new resource), `PATCH` (depends on payload design; e.g., incrementing a counter is not idempotent).",
+        "follow_ups": [
+          "Why is idempotency critical in distributed systems and microservices? (Network timeouts trigger automatic retries by clients or API gateways)"
+        ]
+      },
+      {
+        "id": "q-rest-005",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "medium",
+        "tags": [
+          "delete",
+          "idempotency",
+          "status-codes"
+        ],
+        "question": "Calling `DELETE /users/5` returns `204 No Content` the first time and `404 Not Found` the second time. If the responses differ, why is DELETE still considered idempotent?",
+        "answer_short": "Idempotency is defined by the resulting server state (side effects), not by whether the HTTP status codes returned are identical.",
+        "answer_md": "This is a classic interview trick question. Idempotency measures the **state of the resource on the server**, not the HTTP status code sent back to the client. After the first call, User 5 no longer exists. After the second call, User 5 still does not exist. Because no additional state mutation occurred, `DELETE` remains idempotent.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-006",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "post",
+          "body",
+          "query",
+          "security"
+        ],
+        "question": "Why shouldn't Query Parameters or Path Params be used to send data when creating (POST) or updating (PUT/PATCH) resources?",
+        "answer_short": "For 4 reasons: Security (URLs are logged in browser history and server logs), URL length limits (~2,048 chars), lack of nested JSON support, and REST semantics.",
+        "answer_md": "There are 4 core reasons:\n1. **Security:** URLs are stored in plaintext in browser history, proxy caches, and web server access logs, leaking sensitive fields even over HTTPS.\n2. **Length Limits:** Browsers and servers cap URL length (typically 2KB–8KB), truncating large payloads.\n3. **Data Structure:** URLs only support flat `key=value` strings, whereas Request Bodies support nested JSON/XML objects, arrays, typed primitives, and binary uploads.\n4. **REST Semantics:** Path Params identify *existing* resources with IDs; Query Params filter collections rather than carrying storage payloads.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-007",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "path-params",
+          "query-params",
+          "url"
+        ],
+        "question": "When should you use Path Params versus Query Parameters?",
+        "answer_short": "Use Path Params to uniquely identify a specific resource (mandatory); use Query Parameters for filtering, searching, sorting, or pagination (optional).",
+        "answer_md": "* **Path Params (`/orders/987`):** Pinpoint a single, specific entity. They form part of the resource's canonical identifier and are required.\n* **Query Parameters (`/orders?status=completed&sort=desc&page=1`):** Refine or narrow down a collection query (filtering, searching, pagination, sorting). They are typically optional.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-008",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "medium",
+        "tags": [
+          "get",
+          "body",
+          "http"
+        ],
+        "question": "Can a GET request include a Request Body? Should you do it in practice?",
+        "answer_short": "HTTP specifications do not strictly forbid it, but you should never do it in practice because proxies, CDNs, browsers, and frameworks often reject or strip GET bodies.",
+        "answer_md": "Under RFC 9110 (HTTP Semantics), a `GET` payload has no defined semantics and is discouraged. **In production, never attach a body to GET:** many reverse proxies, WAFs, CDNs, and browser APIs (like JavaScript `fetch()`) throw errors or silently drop the body. For complex multi-criteria search payloads that exceed URL limits (like Elasticsearch), use `POST /products/search` with the filter criteria in the JSON body.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-009",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "url-design",
+          "nested-resources",
+          "flat-url"
+        ],
+        "question": "In a Parent-Child relationship (e.g., Course and Lesson), when do you use a Nested URL (`/courses/42/lessons`) versus a Flat URL (`/lessons/999`)?",
+        "answer_short": "Use Nested URLs (max 2 levels) when operating on a parent's sub-collection; switch to Flat URLs when acting directly on a child that already has a globally unique ID.",
+        "answer_md": "* **Use Nested URLs (`/courses/42/lessons`):** When listing all lessons belonging to course 42 (`GET`) or creating a new lesson inside course 42 (`POST`). Keep nesting to **a maximum of 2 levels** for maintainability.\n* **Use Flat URLs (`/lessons/999`):** Once a lesson has its own globally unique primary key (`999`), reading, updating, or deleting it via `GET /lessons/999` or `PATCH /lessons/999` is much cleaner than forcing clients to supply the parent `courseId`.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-010",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "non-crud",
+          "url-design",
+          "best-practices"
+        ],
+        "question": "How do you design Non-CRUD business actions like 'Cancel an order' or 'Resend verification email' in a RESTful API?",
+        "answer_short": "Three approaches: (1) Noun-ify the action into a sub-resource with POST; (2) Update a status field via PATCH; (3) Use a trailing verb with POST for pure commands.",
+        "answer_md": "There are 3 standard patterns:\n1. **Turn the action into a state/event resource (Noun-ify):** Instead of `/orders/123/cancel`, create a cancellation resource: `POST /orders/123/cancellations` (which also stores cancellation reasons and timestamps).\n2. **Update status via PATCH:** When simply toggling state: `PATCH /orders/123` with `{\"status\": \"CANCELLED\"}`.\n3. **Controller Pattern (Verb exception with POST):** For pure command triggers that create no stored resource: `POST /users/101/resend-verification-email`.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-011",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "url-design",
+          "conventions"
+        ],
+        "question": "List the fundamental naming conventions for RESTful API URLs.",
+        "answer_short": "Use plural nouns, lowercase letters, hyphens (-), no trailing slashes, no file extensions (.json), and explicit versioning (/v1).",
+        "answer_md": "1. Use **plural nouns** (`/products`, `/users`), never verbs (`/getProducts`).\n2. Use **lowercase** and **hyphens (`-`)** to separate words (`/shipping-addresses`), avoiding `camelCase` or underscores `_`.\n3. Omit trailing slashes (`/`).\n4. Omit file extensions (`.json`, `.xml`).\n5. Prefix paths with API versioning (`/api/v1/...`).",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-012",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "status-codes",
+          "security",
+          "auth"
+        ],
+        "question": "What is the difference between `401 Unauthorized` and `403 Forbidden`?",
+        "answer_short": "401 means unauthenticated (not logged in / invalid token); 403 means authenticated but lacking permission to access the resource.",
+        "answer_md": "* **`401 Unauthorized` (semantically Unauthenticated):** The client has not provided valid authentication credentials (missing JWT, invalid signature, or expired token). The server does not know who you are.\n* **`403 Forbidden`:** The server authenticated your identity (e.g., a standard `User`), but your role lacks authorization to perform the requested action (e.g., an `Admin`-only endpoint). Re-authenticating will not resolve a 403.",
+        "follow_ups": [
+          "When should an API return 404 instead of 403? (To avoid leaking the existence of private resources across tenants)"
+        ]
+      },
+      {
+        "id": "q-rest-013",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "status-codes",
+          "validation"
+        ],
+        "question": "How do `400 Bad Request` and `422 Unprocessable Entity` differ?",
+        "answer_short": "400 indicates malformed syntax or framing (broken JSON, wrong primitive types); 422 indicates syntactically valid JSON that violates business/domain validation rules.",
+        "answer_md": "* **`400 Bad Request`:** The server cannot parse the request due to syntactic or protocol-level errors (e.g., malformed JSON braces, passing string `\"abc\"` into an `int` field, missing required headers).\n* **`422 Unprocessable Entity`:** The JSON syntax is valid and deserializes cleanly, but the values fail **business/domain validation** (e.g., invalid email format, password too short, or check-out date earlier than check-in date).",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-014",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "status-codes",
+          "post",
+          "async"
+        ],
+        "question": "Differentiate between `200 OK`, `201 Created`, `202 Accepted`, and `204 No Content`.",
+        "answer_short": "200: general success; 201: resource created; 202: queued for asynchronous background processing; 204: succeeded with an empty response body.",
+        "answer_md": "* **`200 OK`:** Standard success for read (`GET`) or update (`PUT`/`PATCH`) requests returning a response body.\n* **`201 Created`:** Resource creation succeeded (`POST`), typically accompanied by a `Location` header pointing to the newly created resource.\n* **`202 Accepted`:** The server accepted the valid request and queued it for asynchronous background processing (e.g., generating a large report or sending bulk emails).\n* **`204 No Content`:** Action succeeded with no response payload needed (standard for `DELETE`).",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-015",
+        "source": "extra",
+        "type": "scenario",
+        "difficulty": "hard",
+        "tags": [
+          "pagination",
+          "database",
+          "performance"
+        ],
+        "question": "Compare Offset-based Pagination and Cursor-based Pagination. When should you use each?",
+        "answer_short": "Offset uses page numbers (easy to implement and supports jumping pages, but slow at deep offsets and prone to drift); Cursor uses a pointer to the last record (fast and stable for real-time feeds, but no arbitrary page jumps).",
+        "answer_md": "1. **Offset-based (`?page=100&limit=20`):**\n   * *Mechanism:* `SELECT * FROM posts LIMIT 20 OFFSET 2000`.\n   * *Pros:* Easy to implement; users can jump directly to any page number.\n   * *Cons:* At high offsets, the DB must still scan and discard millions of rows; inserting new items causes duplicate records to appear on subsequent pages.\n2. **Cursor-based / Keyset (`?cursor=xyz&limit=20`):**\n   * *Mechanism:* Uses an indexed column pointer (such as Base64-encoded `id` or `created_at`): `SELECT * FROM posts WHERE id < 500 ORDER BY id DESC LIMIT 20`.\n   * *Pros:* Consistent $O(\\log N)$ lookup regardless of depth; immune to item duplication/skipping in real-time feeds (ideal for Infinite Scroll).\n   * *Cons:* Users cannot jump directly to page 10—only Next/Previous navigation is supported.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-016",
+        "source": "extra",
+        "type": "scenario",
+        "difficulty": "hard",
+        "tags": [
+          "idempotency",
+          "payment",
+          "distributed-systems"
+        ],
+        "question": "A user clicks 'Pay', and a flaky network causes the app to retry `POST /payments` twice. How do you prevent double-charging the customer?",
+        "answer_short": "Use an `Idempotency-Key` header (UUID) backed by Redis or a database table with a unique constraint to deduplicate retries.",
+        "answer_md": "Because `POST` is not inherently idempotent, implement the **Idempotency-Key Pattern**:\n1. When the checkout screen loads, the client generates a unique UUID v4 and sends it in the header: `Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000`.\n2. When the server receives the first request, it checks **Redis** (or a DB table with a Unique Index). If unseen, it acquires a lock on the key, processes the payment, and caches the HTTP response in Redis (with a 24-hour TTL).\n3. If a retry arrives with the same `Idempotency-Key`, the server skips payment execution and immediately returns the cached response from the first attempt.",
+        "follow_ups": [
+          "How do you handle a retry arriving while the first request is still in-flight? (Return 409 Conflict or 425 Too Early)"
+        ]
+      },
+      {
+        "id": "q-rest-017",
+        "source": "extra",
+        "type": "scenario",
+        "difficulty": "hard",
+        "tags": [
+          "etag",
+          "concurrency",
+          "caching"
+        ],
+        "question": "What is an ETag, and what two major problems does it solve in RESTful APIs?",
+        "answer_short": "An ETag is a version hash of a resource. It solves: (1) Bandwidth-saving HTTP Caching (304 Not Modified) and (2) Optimistic Concurrency Control against lost updates (412 Precondition Failed).",
+        "answer_md": "An **ETag (Entity Tag)** is a version identifier (such as an MD5/SHA hash or database rowversion) attached to the `ETag` response header.\n\nIt solves two problems:\n1. **Conditional GET Caching:** On subsequent `GET` calls, the client sends `If-None-Match: <cached_ETag>`. If unchanged, the server returns `304 Not Modified` with an empty body, saving bandwidth.\n2. **Optimistic Concurrency Control:** Two staff members open order `v1`. Staff A saves first, bumping the ETag to `v2`. Staff B submits `PUT /orders/1` with `If-Match: \"v1\"`. Seeing `v1 != v2`, the server rejects the request with `412 Precondition Failed`, preventing Staff B from silently overwriting Staff A's changes.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-018",
+        "source": "extra",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "versioning",
+          "api-design"
+        ],
+        "question": "What are the main strategies for API Versioning, and what are their trade-offs?",
+        "answer_short": "Four approaches: URI Path (/v1/), Query Param (?v=1), Custom Header (X-API-Version), and Media Type Header (Accept). URI Path is most common for visibility and cacheability.",
+        "answer_md": "1. **URI Path Versioning (`/api/v1/users`):** Most widely used. *Pros:* Explicit, browser-testable, easily cached by CDNs/proxies. *Cons:* Changes resource URIs across versions.\n2. **Query Parameter (`/api/users?version=1`):** *Pros:* Easy to retrofit onto existing endpoints with a default version. *Cons:* Older proxies may bypass caching on query strings.\n3. **Custom Header (`X-API-Version: 1`):** *Pros:* Keeps URIs clean per strict REST theory. *Cons:* Harder to test directly in a browser.\n4. **Media Type / Content Negotiation (`Accept: application/vnd.myapi.v1+json`):** Purest REST approach, but adds client/server routing complexity.",
+        "follow_ups": [
+          "What constitutes a Breaking Change that requires incrementing the major API version?"
+        ]
+      },
+      {
+        "id": "q-rest-019",
+        "source": "extra",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "content-negotiation",
+          "headers"
+        ],
+        "question": "What is Content Negotiation in REST?",
+        "answer_short": "The mechanism by which client and server agree on data representation (JSON, XML), language, or compression via HTTP headers like Accept, Accept-Language, and Accept-Encoding.",
+        "answer_md": "A single resource URI like `/users/1` may need to serve **JSON** to a mobile app, **XML** to a legacy banking system, and **gzip**-compressed payloads to browsers.\n\n**Content Negotiation** lets clients express preferences via Request Headers (`Accept: application/xml`, `Accept-Language: en-US`, `Accept-Encoding: gzip`) while the server formats the response accordingly and declares it via Response Headers (`Content-Type`, `Content-Language`, `Content-Encoding`) without duplicating endpoints.",
+        "follow_ups": [
+          "Which HTTP status code should the server return if it cannot satisfy the client's Accept header? (406 Not Acceptable)"
+        ]
+      },
+      {
+        "id": "q-rest-020",
+        "source": "extra",
+        "type": "concept",
+        "difficulty": "hard",
+        "tags": [
+          "hateoas",
+          "richardson-maturity-model"
+        ],
+        "question": "What is HATEOAS, and why is it rarely adopted in everyday web/mobile APIs?",
+        "answer_short": "Hypermedia as the Engine of Application State returns valid next-action links alongside resource data. It is rarely used in standard apps due to payload bloat and client-side routing.",
+        "answer_md": "**HATEOAS (Hypermedia as the Engine of Application State)** is Level 3 of the Richardson Maturity Model. Responses include a `_links` object advertising valid state transitions (e.g., a `PENDING` order exposes `pay` and `cancel` links).\n\n**Why it is uncommon in typical web/mobile apps:**\n* Inflates JSON payload sizes.\n* Modern frontend frameworks (React, iOS, Android) already encode business workflows and UI routing locally rather than dynamically discovering endpoints via hypermedia links. HATEOAS shines mainly in large, self-discoverable public APIs.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-021",
+        "source": "extra",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "error-handling",
+          "rfc7807",
+          "aspnet"
+        ],
+        "question": "Why is returning `200 OK` for every response with an error code buried inside the JSON (e.g., `{ \"code\": 404, \"success\": false }`) an anti-pattern?",
+        "answer_short": "It breaks HTTP infrastructure semantics, causing APM monitoring tools, CDNs, and HTTP client retry policies to treat failures as successes.",
+        "answer_md": "Wrapping errors inside `200 OK` causes 3 major issues:\n1. **Blind Monitoring/APM:** Observability tools (Azure Application Insights, Datadog, Prometheus) record a 0% HTTP error rate, preventing alerts during outages.\n2. **Accidental Caching:** CDNs and browser caches seeing `200 OK` may cache error payloads and serve them to subsequent users.\n3. **Broken Client Resilience:** HTTP libraries (Axios, Polly, HttpClient) rely on standard status codes like `429` or `503` to trigger automated retries and circuit breakers.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-022",
+        "source": "extra",
+        "type": "scenario",
+        "difficulty": "hard",
+        "tags": [
+          "rate-limiting",
+          "security",
+          "status-codes"
+        ],
+        "question": "How do you protect an API from request flooding using Rate Limiting, and what should the server return when throttled?",
+        "answer_short": "Use algorithms like Token Bucket or Sliding Window backed by Redis; reject excess traffic with `429 Too Many Requests` and a `Retry-After` header.",
+        "answer_md": "**Rate Limiting** caps the number of requests allowed from an IP, User ID, or API Key within a time window (e.g., 100 requests/minute).\n\n* **Implementation:** Enforce limits at the API Gateway or Middleware layer (e.g., ASP.NET Core `AddRateLimiter`) backed by **Redis** using **Token Bucket** or **Sliding Window** algorithms.\n* **Standard Response:** Return **`429 Too Many Requests`** along with headers like `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and **`Retry-After: 30`** instructing the client when to retry.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-023",
+        "source": "extra",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "rest-vs-graphql",
+          "architecture"
+        ],
+        "question": "What are Over-fetching and Under-fetching in RESTful APIs, and how can you mitigate them?",
+        "answer_short": "Over-fetching retrieves unused fields; Under-fetching requires multiple round-trip calls to assemble data. Mitigate via Sparse Fieldsets (?fields=...), BFF, or GraphQL.",
+        "answer_md": "* **Over-fetching:** `GET /users/1` returns 30 fields when a mobile view only needs `name` and `avatar`, wasting bandwidth.\n* **Under-fetching (N+1 Requests):** Rendering an article page requires calling `GET /posts/1`, then `GET /users/5` for the author, and `GET /posts/1/comments` for comments.\n* **Mitigations in REST:** Support **Sparse Fieldsets** (`GET /users/1?fields=id,name,avatar`), resource embedding (`?include=author,comments`), introduce a **BFF (Backend for Frontend)** layer, or adopt **GraphQL** for highly connected data graphs.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-024",
+        "source": "extra",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "rest-vs-grpc",
+          "architecture"
+        ],
+        "question": "Compare REST (HTTP/1.1 + JSON) and gRPC. When would you choose each?",
+        "answer_short": "REST uses human-readable JSON over HTTP, ideal for public and browser-facing APIs; gRPC uses HTTP/2 and binary Protobuf for high-throughput internal microservice communication.",
+        "answer_md": "* **RESTful API:** Uses human-readable **JSON** over HTTP. *Pros:* Easy to inspect, browser-native, broad tooling ecosystem. *Best for:* Public APIs and Frontend-to-Backend communication.\n* **gRPC:** Built on **HTTP/2** (multiplexing, bidirectional streaming) and compact binary **Protocol Buffers (Protobuf)** (5–10x smaller than JSON) with strict `.proto` code generation. *Cons:* Not human-readable; browsers require gRPC-Web proxies. *Best for:* Low-latency internal **Microservice-to-Microservice** communication.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-025",
+        "source": "extra",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "bulk-operations",
+          "batch",
+          "url-design"
+        ],
+        "question": "How do you design Bulk Delete or Batch Update endpoints in a RESTful API?",
+        "answer_short": "Use `DELETE /users?ids=1,2,3` for small lists, or a batch endpoint like `POST /users/batch-delete` with IDs in the JSON body for large lists.",
+        "answer_md": "While core REST focuses on single resources, production systems require bulk operations:\n* **Small lists (Query Params):** `DELETE /products?ids=10,15,22`.\n* **Large lists (Batch Endpoint):** Because `DELETE` shouldn't carry a body and URLs have length caps, major APIs (Google, Microsoft) use `POST /products/batch-delete` or `POST /products:batchDelete` with a JSON body `{ \"ids\": [10, 15, 22, ...] }`.\n* **Status code:** Return `200 OK` or `204 No Content` if all succeed, or **`207 Multi-Status`** detailing per-item outcomes if partially successful.",
+        "follow_ups": []
+      }
+    ],
+    "exercises": [
+      {
+        "id": "ex-rest-01",
+        "prompt": "Refactor these anti-pattern endpoints into proper RESTful URLs: (1) `GET /getAllCustomers`, (2) `POST /customers/delete/15`, (3) `GET /customers/15/orders/99/items/5`.",
+        "answer_md": "(1) `GET /customers` (remove verbs). (2) `DELETE /customers/15` (use the proper HTTP method). (3) `GET /orders/99/items` or `GET /order-items/5` (avoid nesting beyond 2 levels when the child has its own global ID)."
+      },
+      {
+        "id": "ex-rest-02",
+        "prompt": "Choose the most accurate HTTP Status Code for each case: (a) New order created, (b) Shopping cart deleted, (c) Standard user calls an Admin-only delete endpoint, (d) User registers with an email that already exists.",
+        "answer_md": "(a) `201 Created`. (b) `204 No Content`. (c) `403 Forbidden`. (d) `409 Conflict` (or `422 Unprocessable Entity`)."
+      },
+      {
+        "id": "ex-rest-03",
+        "prompt": "Design a clean RESTful URL to search products by keyword 'laptop', category 'electronics', price between 10M and 20M, on page 2.",
+        "answer_md": "`GET /api/v1/products?q=laptop&category=electronics&minPrice=10000000&maxPrice=20000000&page=2`"
+      },
+      {
+        "id": "ex-rest-04",
+        "prompt": "An endpoint tops up an account balance via `PATCH /accounts/1` with `{\"addAmount\": 50000}`. Is this idempotent? How would you redesign it safely?",
+        "answer_md": "**Not idempotent**, because calling it twice adds 100,000. Redesign it by modeling each top-up as a transaction resource: `POST /accounts/1/transactions` with an `Idempotency-Key: <uuid>` header."
+      },
+      {
+        "id": "ex-rest-05",
+        "prompt": "A client sends `GET /users/1` with header `If-None-Match: \"abc123\"`. The server data has not changed (ETag is still `\"abc123\"`). What status code and body does the server return?",
+        "answer_md": "The server returns **`304 Not Modified`** with an **empty response body** to conserve bandwidth."
+      }
+    ],
+    "quiz": [
+      {
+        "id": "qz-rest-01",
+        "prompt": "Which HTTP Method is NOT idempotent by default?",
+        "options": [
+          {
+            "id": "a",
+            "text": "GET"
+          },
+          {
+            "id": "b",
+            "text": "PUT"
+          },
+          {
+            "id": "c",
+            "text": "POST"
+          },
+          {
+            "id": "d",
+            "text": "DELETE"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "POST creates a new resource on every execution, altering server state with each call."
+      },
+      {
+        "id": "qz-rest-02",
+        "prompt": "To update only the `email` field of user ID 42 while keeping all other fields intact, which design is best?",
+        "options": [
+          {
+            "id": "a",
+            "text": "PUT /users/42"
+          },
+          {
+            "id": "b",
+            "text": "PATCH /users/42"
+          },
+          {
+            "id": "c",
+            "text": "POST /users/42/updateEmail"
+          },
+          {
+            "id": "d",
+            "text": "GET /users/42?email=new@mail.com"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "PATCH performs partial updates on a resource identified via Path Params."
+      },
+      {
+        "id": "qz-rest-03",
+        "prompt": "An authenticated user (valid JWT) attempts to call an Admin-only API endpoint. Which HTTP status code is most accurate?",
+        "options": [
+          {
+            "id": "a",
+            "text": "400 Bad Request"
+          },
+          {
+            "id": "b",
+            "text": "401 Unauthorized"
+          },
+          {
+            "id": "c",
+            "text": "403 Forbidden"
+          },
+          {
+            "id": "d",
+            "text": "404 Not Found"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "401 means unauthenticated; 403 means authenticated but lacking authorization/permissions."
+      },
+      {
+        "id": "qz-rest-04",
+        "prompt": "Which of the following is NOT a valid reason why POST avoids passing creation payloads via URL Query/Params?",
+        "options": [
+          {
+            "id": "a",
+            "text": "URLs are logged in browser history and web server access logs"
+          },
+          {
+            "id": "b",
+            "text": "URLs have character length limits"
+          },
+          {
+            "id": "c",
+            "text": "The HTTP specification strictly forbids POST requests from having query parameters"
+          },
+          {
+            "id": "d",
+            "text": "URLs cannot represent nested JSON objects or binary payloads"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "HTTP technically allows query parameters on POST URLs, but REST design avoids putting creation payloads in URLs for security, length, and structural reasons."
+      },
+      {
+        "id": "qz-rest-05",
+        "prompt": "What is the primary advantage of Cursor-based Pagination over Offset-based Pagination?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Allows users to jump directly to any arbitrary page number like page 100"
+          },
+          {
+            "id": "b",
+            "text": "Maintains fast query performance at scale and prevents duplicate/skipped items in real-time feeds"
+          },
+          {
+            "id": "c",
+            "text": "Requires no database indexing"
+          },
+          {
+            "id": "d",
+            "text": "Automatically caches results in browser localStorage"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "Cursor-based pagination queries indexed columns directly without scanning/discarding offset rows and stays consistent when new records are inserted."
+      },
+      {
+        "id": "qz-rest-06",
+        "prompt": "Which HTTP header protects `POST` requests (such as payments) from duplicate execution during network retries?",
+        "options": [
+          {
+            "id": "a",
+            "text": "If-None-Match"
+          },
+          {
+            "id": "b",
+            "text": "Idempotency-Key"
+          },
+          {
+            "id": "c",
+            "text": "Accept-Encoding"
+          },
+          {
+            "id": "d",
+            "text": "X-Forwarded-For"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "Idempotency-Key carries a unique UUID per transaction so the server can deduplicate retried requests and return the cached response."
+      }
+    ],
+    "key_takeaways": [
+      "REST is resource-oriented: URLs are plural nouns, and actions live in HTTP Methods.",
+      "Use Path Params for mandatory resource IDs, Query Params for optional filtering/pagination, and Body for creation/update payloads.",
+      "Master Idempotency (GET, PUT, DELETE) and use Idempotency-Key headers to protect critical POST transactions.",
+      "Return accurate HTTP Status Codes (201, 204, 400, 401, 403, 404, 409, 422, 429) with RFC 7807 Problem Details.",
+      "Use Cursor Pagination for large real-time datasets and ETags for HTTP Caching and Optimistic Concurrency."
+    ],
+    "references": [
+      {
+        "title": "RESTful Web API Design – Microsoft Azure Architecture Center",
+        "url": "https://learn.microsoft.com/en-us/azure/architecture/best-practices/api-design",
+        "type": "docs",
+        "note": "Authoritative guide on REST API design, pagination, versioning, and error handling."
+      },
+      {
+        "title": "RFC 9110: HTTP Semantics",
+        "url": "https://www.rfc-editor.org/rfc/rfc9110.html",
+        "type": "spec",
+        "note": "Official specification for HTTP Methods, Idempotency, and Status Codes."
+      },
+      {
+        "title": "RFC 7807 / RFC 9457: Problem Details for HTTP APIs",
+        "url": "https://www.rfc-editor.org/rfc/rfc9457.html",
+        "type": "spec",
+        "note": "Standardized JSON error response format for HTTP APIs."
+      },
+      {
+        "title": "Stripe API Reference – Idempotent Requests & Pagination",
+        "url": "https://docs.stripe.com/api/idempotent_requests",
+        "type": "docs",
+        "note": "Best-in-class real-world implementation examples for Idempotency-Key and Cursor Pagination."
+      }
+    ],
+    "next_chapter": {
+      "id": "network-09",
+      "title": "Cookie, Session, JWT, CORS, OAuth2/OIDC"
+    }
+  }
+}

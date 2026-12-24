@@ -1,0 +1,954 @@
+{
+  "schema_version": "1.0",
+  "course": {
+    "id": "network-interview",
+    "title": "Network & API cho phỏng vấn Backend",
+    "description": "Kiến thức mạng máy tính và thiết kế API cần cho phỏng vấn Backend Intern / Junior Developer, gắn với thực tế ASP.NET Core và Azure.",
+    "planned_chapters": [
+      {
+        "order": 1,
+        "id": "network-01",
+        "title": "Mô hình OSI và TCP/IP"
+      },
+      {
+        "order": 2,
+        "id": "network-02",
+        "title": "IP, Subnet, NAT và Port"
+      },
+      {
+        "order": 3,
+        "id": "network-03",
+        "title": "TCP và UDP"
+      },
+      {
+        "order": 4,
+        "id": "network-04",
+        "title": "DNS"
+      },
+      {
+        "order": 5,
+        "id": "network-05",
+        "title": "HTTP"
+      },
+      {
+        "order": 6,
+        "id": "network-06",
+        "title": "HTTPS và TLS"
+      },
+      {
+        "order": 7,
+        "id": "network-07",
+        "title": "Gõ URL và nhấn Enter thì chuyện gì xảy ra"
+      },
+      {
+        "order": 8,
+        "id": "network-08",
+        "title": "RESTful API từ cơ bản đến nâng cao"
+      },
+      {
+        "order": 9,
+        "id": "network-09",
+        "title": "Cookie, Session, JWT, CORS, OAuth2/OIDC"
+      },
+      {
+        "order": 10,
+        "id": "network-10",
+        "title": "Load Balancer, Reverse Proxy, CDN, Caching"
+      }
+    ]
+  },
+  "chapter": {
+    "id": "network-08",
+    "order": 8,
+    "slug": "restful-api",
+    "title": "RESTful API từ cơ bản đến nâng cao",
+    "subtitle": "Chuẩn mực giao tiếp Backend: thiết kế Endpoint, HTTP Methods, Idempotency, Status Codes và kiến trúc nâng cao.",
+    "level": "beginner-advanced",
+    "estimated_study_minutes": 120,
+    "learning_objectives": [
+      "Giải thích được bản chất của API, REST và 6 ràng buộc kiến trúc của RESTful.",
+      "Phân biệt rạch ròi vai trò và cách dùng của Path Params, Query Parameters, Request Body và Headers.",
+      "Giải thích được lý do kỹ thuật và ngữ nghĩa tại sao POST/PUT/PATCH không truyền dữ liệu tạo/sửa qua URL.",
+      "Nắm vững 5 HTTP Methods cốt lõi cùng tính chất Idempotency (Tính lũy đẳng) và Safety (Tính an toàn).",
+      "Áp dụng 5 quy tắc vàng đặt tên URL, thiết kế quan hệ Cha-Con (Nested vs. Flat URL) và xử lý nghiệp vụ Non-CRUD.",
+      "Sử dụng chính xác các nhóm HTTP Status Codes (2xx, 3xx, 4xx, 5xx) và xử lý lỗi chuẩn RFC 7807 (Problem Details).",
+      "Hiểu và áp dụng các kỹ thuật nâng cao: Pagination (Offset vs. Cursor), Versioning, Rate Limiting, Caching (ETag) và HATEOAS."
+    ],
+    "sections": [
+      {
+        "id": "s1-rest-fundamentals",
+        "order": 1,
+        "title": "REST và RESTful API là gì? 6 Ràng buộc cốt lõi",
+        "type": "theory",
+        "content_md": "**API (Application Programming Interface)** là cầu nối giao tiếp giữa Client (Frontend, Mobile App, hệ thống khác) và Server (Backend).\n\n**REST (Representational State Transfer)** không phải là một giao thức hay thư viện, mà là một **phong cách kiến trúc (architectural style)** được Roy Fielding đề xuất năm 2000. Một API tuân thủ các nguyên tắc của REST gọi là **RESTful API**.\n\n**6 ràng buộc (constraints) của REST:**\n1. **Client-Server:** Tách biệt giao diện người dùng (UI) và lưu trữ/xử lý dữ liệu (Backend) để phát triển độc lập.\n2. **Stateless (Phi trạng thái):** Server không lưu trạng thái phiên của Client. Mọi request gửi lên phải tự chứa đủ thông tin (Token, tham số) để Server xử lý độc lập.\n3. **Cacheable (Khả năng lưu đệm):** Response phải khai báo rõ có được cache hay không (`Cache-Control`, `ETag`) để giảm tải cho Server.\n4. **Uniform Interface (Giao diện thống nhất):** Định danh tài nguyên qua URI (danh từ số nhiều), thao tác qua HTTP Methods chuẩn và trả về định dạng thống nhất (JSON).\n5. **Layered System (Hệ thống phân lớp):** Client không cần biết mình đang nói chuyện trực tiếp với Server gốc hay qua Load Balancer, API Gateway, CDN.\n6. **Code on Demand (Tùy chọn):** Server có thể gửi mã thực thi (như JavaScript) về cho Client chạy.",
+        "key_points": [
+          "**Resource-Based (Hướng tài nguyên):** Mọi đối tượng nghiệp vụ đều là tài nguyên (User, Order, Product) và được định danh bằng URL danh từ số nhiều (`/students`, không dùng `/getStudents`).",
+          "**Stateless giúp Scale ngang (Horizontal Scaling):** Vì Server không lưu Session trong RAM, Load Balancer có thể đẩy request tới bất kỳ instance Server nào."
+        ],
+        "analogy": "Nhà hàng: Thực đơn (API Contract) liệt kê các món; Khách hàng (Client) gọi món qua Phục vụ (HTTP Request) mà không cần vào Bếp (Server/Database) tự nấu.",
+        "question_ids": [
+          "q-rest-001",
+          "q-rest-002",
+          "q-rest-025"
+        ]
+      },
+      {
+        "id": "s2-http-methods-idempotency",
+        "order": 2,
+        "title": "HTTP Methods, Safety và Idempotency (Tính lũy đẳng)",
+        "type": "theory",
+        "content_md": "Trong RESTful API, HTTP Method thể hiện **hành động** tác động lên tài nguyên. Hai khái niệm cực kỳ quan trọng khi phỏng vấn là **Safe (An toàn)** và **Idempotent (Lũy đẳng)**:\n\n* **Safe Method:** Gọi API không làm thay đổi trạng thái dữ liệu trên Server (chỉ đọc).\n* **Idempotent Method:** Gọi API đó **1 lần hay N lần** với cùng dữ liệu đầu vào thì **trạng thái cuối cùng của tài nguyên trên Server vẫn giống hệt nhau**.",
+        "key_points": [
+          "**GET:** Lấy dữ liệu. Safe = Có, Idempotent = Có.",
+          "**POST:** Tạo mới tài nguyên. Safe = Không, Idempotent = **Không** (gọi 2 lần tạo ra 2 đơn hàng/2 bản ghi khác nhau).",
+          "**PUT:** Cập nhật **toàn bộ** (ghi đè) tài nguyên tại một ID cụ thể. Safe = Không, Idempotent = **Có** (ghi đè 10 lần cùng 1 object JSON thì kết quả trong DB vẫn y hệt lần đầu).",
+          "**PATCH:** Cập nhật **một phần** (chỉ các trường gửi lên). Safe = Không, Idempotent = **Không bắt buộc** (nếu gửi `{\"status\": \"PAID\"}` thì Idempotent, nhưng nếu gửi `{\"operation\": \"increment_age\"}` thì mỗi lần gọi tuổi lại tăng thêm 1).",
+          "**DELETE:** Xóa tài nguyên. Safe = Không, Idempotent = **Có** (xóa lần 1 trả `204`, xóa lần 2 trả `404`, nhưng trạng thái cuối cùng của Server vẫn là tài nguyên đó không tồn tại)."
+        ],
+        "examples": [
+          "`PUT /students/101` với đầy đủ các trường `{ \"name\": \"An\", \"age\": 21, \"major\": \"IT\" }` -> Ghi đè toàn bộ sinh viên 101.",
+          "`PATCH /students/101` với `{ \"age\": 22 }` -> Chỉ sửa mỗi trường `age`, giữ nguyên `name` và `major`."
+        ],
+        "question_ids": [
+          "q-rest-003",
+          "q-rest-004",
+          "q-rest-005",
+          "q-rest-018"
+        ]
+      },
+      {
+        "id": "s3-data-locations",
+        "order": 3,
+        "title": "Nơi đặt dữ liệu: Path Params, Query Parameters, Body và Headers",
+        "type": "theory",
+        "content_md": "Xét một URL đầy đủ: `https://api.example.com/v1/students/101?subject=math&sort=asc`\n\n1. **Path Params (`/101`):** Nằm trực tiếp trong đường dẫn URL. Dùng để **định danh duy nhất (ID)** của một tài nguyên đã tồn tại. Thiếu hoặc sai sẽ gây lỗi `404 Not Found`.\n2. **Query Parameters (`?subject=math&sort=asc`):** Nằm sau dấu `?`, nối nhau bằng `&`. Dùng cho các tham số **tùy chọn** như lọc (filter), tìm kiếm (search), sắp xếp (sort), phân trang (pagination).\n3. **Request Body:** Nằm ẩn trong phần thân gói tin HTTP (thường là JSON). Chứa dữ liệu lớn, phức tạp dùng để tạo mới (`POST`) hoặc cập nhật (`PUT`/`PATCH`).\n4. **HTTP Headers:** Chứa siêu dữ liệu (metadata) của request như `Authorization` (Token), `Content-Type` (định dạng gửi), `Accept` (định dạng muốn nhận), `Idempotency-Key`.",
+        "key_points": [
+          "**Tại sao POST/PUT/PATCH không truyền dữ liệu tạo/sửa qua URL (Params/Query)?**\n  1. **Bảo mật:** URL lộ trên thanh địa chỉ, lưu trong Browser History, Proxy và Server Access Logs (dễ lộ mật khẩu, thông tin nhạy cảm).\n  2. **Giới hạn độ dài:** URL bị giới hạn khoảng ~2.048 ký tự, dữ liệu lớn sẽ bị cắt cụt.\n  3. **Cấu trúc dữ liệu:** URL chỉ là chuỗi phẳng `key=value`; Body hỗ trợ JSON lồng nhau, mảng, kiểu số/boolean, hoặc file nhị phân.\n  4. **Đúng ngữ nghĩa REST:** Path Params dùng định danh tài nguyên *đã có ID*; Query dùng để lọc chứ không dùng đóng gói payload lưu trữ."
+        ],
+        "examples": [
+          "**Sai chuẩn:** `POST /courses/lessons?courseId=42` (lẫn lộn giữa định danh bắt buộc `courseId` và tham số lọc tùy chọn).",
+          "**Đúng chuẩn 1 (Phân cấp):** `POST /courses/42/lessons` + dữ liệu bài học trong JSON Body.",
+          "**Đúng chuẩn 2 (URL phẳng):** `POST /lessons` + `{ \"courseId\": 42, \"title\": \"REST API\" }` trong JSON Body."
+        ],
+        "question_ids": [
+          "q-rest-006",
+          "q-rest-007",
+          "q-rest-008",
+          "q-rest-019"
+        ]
+      },
+      {
+        "id": "s4-url-design-rules",
+        "order": 4,
+        "title": "Quy tắc vàng thiết kế URL: Nested vs. Flat và Nghiệp vụ Non-CRUD",
+        "type": "theory",
+        "content_md": "**5 Quy tắc cú pháp URL chuẩn:**\n1. Dùng **danh từ số nhiều**, không dùng động từ (`/users`, không dùng `/getAllUsers`).\n2. Dùng **chữ thường (lowercase)** và **dấu gạch ngang (`-`)** nối từ (`/order-items`, tránh `order_items` hay `orderItems`).\n3. Không để dấu `/` ở cuối URL (`/users`, không phải `/users/`).\n4. Không chứa phần mở rộng file (`.json`, `.xml`) — dùng Header `Accept`.\n5. Đánh phiên bản (Versioning) rõ ràng (`/api/v1/users`).\n\n**Quan hệ Cha - Con (Nested URL vs. Flat URL):**\n* **Nested URL (`/courses/42/lessons`):** Dùng khi Con phụ thuộc chặt chẽ vào Cha và cần thao tác trên tập con của Cha đó (lấy danh sách bài học của khóa 42, thêm bài học vào khóa 42). **Quy tắc: Lồng tối đa 2 cấp**.\n* **Flat URL (`/lessons/999`):** Khi tài nguyên Con đã có ID duy nhất toàn cục, hãy chuyển sang URL phẳng để xem/sửa/xóa (`PATCH /lessons/999`, `DELETE /lessons/999`) thay vì viết dài dòng `/universities/1/courses/42/lessons/999`.\n\n**Xử lý hành động đặc biệt ngoài CRUD (Non-CRUD Actions):**\n1. **Danh từ hóa hành động (Tạo tài nguyên trạng thái):** Hủy đơn -> `POST /orders/123/cancellations`; Thanh toán -> `POST /orders/123/payments`; Đăng nhập -> `POST /auth/tokens`.\n2. **Cập nhật trạng thái bằng PATCH:** Kích hoạt tài khoản -> `PATCH /users/101` với `{ \"status\": \"ACTIVE\" }`.\n3. **Controller Pattern (Ngoại lệ dùng động từ với POST):** Chỉ dùng khi thực thi lệnh thuần túy không sinh dữ liệu mới: `POST /users/101/resend-verification-email`, `POST /reports/export`.",
+        "question_ids": [
+          "q-rest-009",
+          "q-rest-010",
+          "q-rest-011",
+          "q-rest-020"
+        ]
+      },
+      {
+        "id": "s5-status-codes-error-handling",
+        "order": 5,
+        "title": "HTTP Status Codes và Chuẩn trả lỗi (RFC 7807)",
+        "type": "theory",
+        "content_md": "Backend không bao giờ được trả về `200 OK` kèm `{ \"error\": true, \"message\": \"Không tìm thấy\" }`. Phải dùng đúng mã trạng thái HTTP:\n\n* **2xx (Thành công):** `200 OK` (GET/PUT/PATCH), `201 Created` (POST tạo mới thành công, kèm header `Location`), `202 Accepted` (đã nhận request bất đồng bộ, đang xử lý ngầm), `204 No Content` (DELETE thành công, không trả body).\n* **3xx (Chuyển hướng):** `301 Moved Permanently`, `304 Not Modified` (dùng với ETag/Caching).\n* **4xx (Lỗi phía Client):**\n  * `400 Bad Request`: Lỗi cú pháp JSON, thiếu tham số.\n  * `401 Unauthorized`: Chưa xác thực (thiếu Token, Token sai/hết hạn).\n  * `403 Forbidden`: Đã xác thực (biết là ai) nhưng không đủ quyền (Role/Permission).\n  * `404 Not Found`: Sai URL hoặc ID tài nguyên không tồn tại.\n  * `405 Method Not Allowed`: URL đúng nhưng gọi sai HTTP Method (VD: gọi `DELETE /users` thay vì `GET /users`).\n  * `409 Conflict`: Xung đột dữ liệu (VD: đăng ký trùng email, hoặc xung đột Optimistic Concurrency).\n  * `422 Unprocessable Entity`: Đúng cú pháp JSON nhưng sai quy tắc nghiệp vụ/validation (VD: ngày trả phòng nhỏ hơn ngày nhận phòng).\n  * `429 Too Many Requests`: Gửi quá nhiều request (bị Rate Limiting chặn).\n* **5xx (Lỗi phía Server):** `500 Internal Server Error` (lỗi code chưa bắt), `502 Bad Gateway` (Reverse Proxy nhận phản hồi lỗi từ Upstream), `503 Service Unavailable` (Server quá tải/bảo trì), `504 Gateway Timeout`.",
+        "key_points": [
+          "**RFC 7807 (Problem Details for HTTP APIs):** Chuẩn quốc tế (được tích hợp sẵn trong ASP.NET Core qua `ProblemDetails`) quy định cấu trúc JSON trả lỗi thống nhất gồm: `type`, `title`, `status`, `detail`, `instance`, và `errors`."
+        ],
+        "examples": [
+          "```json\n{\n  \"type\": \"https://example.com/probs/out-of-credit\",\n  \"title\": \"You do not have enough credit.\",\n  \"status\": 422,\n  \"detail\": \"Your current balance is 30, but that costs 50.\",\n  \"instance\": \"/account/12345/msgs/abc\"\n}\n```"
+        ],
+        "question_ids": [
+          "q-rest-012",
+          "q-rest-013",
+          "q-rest-014",
+          "q-rest-021"
+        ]
+      },
+      {
+        "id": "s6-advanced-rest",
+        "order": 6,
+        "title": "Kiến thức RESTful nâng cao (Production & System Design)",
+        "type": "theory",
+        "content_md": "Để API chạy ổn định ở quy mô lớn (Production), Backend Engineer cần nắm vững 5 kỹ thuật nâng cao sau:\n\n1. **Pagination (Phân trang): Offset-based vs. Cursor-based**\n   * **Offset (`?page=2&limit=20` -> SQL `OFFSET 20 LIMIT 20`):** Dễ làm, nhảy tới trang bất kỳ được. **Nhược điểm:** Chậm khi `OFFSET` lớn (DB phải quét bỏ qua hàng triệu dòng) và bị lệch/trùng dữ liệu khi có bản ghi mới chèn vào lúc đang lướt.\n   * **Cursor / Keyset (`?cursor=eyJpZCI6MTAwfQ==&limit=20` -> SQL `WHERE id > 100 LIMIT 20`):** Tốc độ cực nhanh nhờ Index, không bị trùng/sót dữ liệu khi dữ liệu biến động real-time (phù hợp Infinite Scroll như Facebook, TikTok). **Nhược điểm:** Không nhảy thẳng tới trang số 50 được.\n\n2. **API Versioning (Quản lý phiên bản):**\n   * **URI Path:** `/api/v1/products` (Phổ biến nhất, dễ cache, dễ debug).\n   * **Query Param:** `/api/products?version=1`.\n   * **Custom Header:** `X-API-Version: 1` hoặc Media Type Versioning `Accept: application/vnd.company.v1+json` (Giữ URL sạch chuẩn REST nhưng khó test trên trình duyệt).\n\n3. **HTTP Caching & Optimistic Concurrency với `ETag`:**\n   * Server trả về Header `ETag: \"v1-hash-abc\"` đại diện cho phiên bản dữ liệu.\n   * **Tiết kiệm băng thông:** Client gửi lại `If-None-Match: \"v1-hash-abc\"`. Nếu dữ liệu chưa đổi, Server trả `304 Not Modified` (body rỗng).\n   * **Chống ghi đè dữ liệu (Lost Update):** Khi 2 người cùng sửa 1 bản ghi, Client gửi `PUT /orders/1` kèm `If-Match: \"v1-hash-abc\"`. Nếu người kia đã sửa trước làm ETag đổi thành `v2`, Server trả `412 Precondition Failed`.\n\n4. **Idempotency-Key cho `POST` (Thanh toán, Tạo đơn):**\n   * Vì `POST` không tự Idempotent, nếu mạng lag khiến Client gửi lại request thanh toán 2 lần, khách sẽ bị trừ tiền 2 lần. Giải pháp: Client sinh một UUID gửi qua Header `Idempotency-Key: <uuid>`. Server lưu key này vào Redis; nếu nhận trùng key thì trả về kết quả cũ mà không xử lý lại.\n\n5. **HATEOAS (Hypermedia as the Engine of Application State):**\n   * Mức cao nhất (Level 3) của mô hình trưởng thành Richardson. Server trả về dữ liệu kèm theo các `_links` chỉ dẫn hành động tiếp theo Client có thể làm (VD: đơn hàng `PENDING` sẽ có link `pay` và `cancel`, đơn `SHIPPED` chỉ có link `track`).",
+        "question_ids": [
+          "q-rest-015",
+          "q-rest-016",
+          "q-rest-017",
+          "q-rest-022",
+          "q-rest-023",
+          "q-rest-024"
+        ]
+      }
+    ],
+    "summary_table": {
+      "columns": [
+        "HTTP Method",
+        "Hành động CRUD",
+        "Safe (An toàn)?",
+        "Idempotent (Lũy đẳng)?",
+        "Request Body?",
+        "Status Code chuẩn"
+      ],
+      "rows": [
+        [
+          "GET",
+          "Read (Đọc)",
+          "Có",
+          "Có",
+          "Không",
+          "200 OK / 404 Not Found"
+        ],
+        [
+          "POST",
+          "Create (Tạo mới)",
+          "Không",
+          "Không (cần Idempotency-Key)",
+          "Có",
+          "201 Created / 400 / 422"
+        ],
+        [
+          "PUT",
+          "Update (Ghi đè toàn bộ)",
+          "Không",
+          "Có",
+          "Có",
+          "200 OK / 204 No Content"
+        ],
+        [
+          "PATCH",
+          "Update (Sửa một phần)",
+          "Không",
+          "Không bắt buộc",
+          "Có",
+          "200 OK / 204 No Content"
+        ],
+        [
+          "DELETE",
+          "Delete (Xóa)",
+          "Không",
+          "Có",
+          "Thường không",
+          "204 No Content / 404"
+        ]
+      ],
+      "footnote": "*Lưu ý: Về mặt kỹ thuật HTTP cho phép GET/DELETE có body nhưng các proxy/gateway/framework hiện đại thường chặn hoặc bỏ qua."
+    },
+    "mnemonics": [
+      {
+        "purpose": "Phân biệt 401 và 403",
+        "text": "401 = Who are you? (Chưa đăng nhập) | 403 = I know who you are, but NO! (Không đủ quyền)",
+        "mapping": "401 Authentication (Xác thực) -> 403 Authorization (Phân quyền)"
+      },
+      {
+        "purpose": "4 Mức độ trưởng thành của REST (Richardson Maturity Model)",
+        "text": "Level 0: Swamp of POX (1 URL, toàn POST) -> Level 1: Resources (Nhiều URL) -> Level 2: HTTP Verbs & Status Codes -> Level 3: HATEOAS",
+        "mapping": "Đa số dự án thực tế dừng ở Level 2; đạt Level 2 chuẩn là đã gọi là RESTful tốt."
+      }
+    ],
+    "header_sizes": [
+      {
+        "header": "Authorization",
+        "size": "Bearer <JWT_Token> (Xác thực người dùng)"
+      },
+      {
+        "header": "Content-Type",
+        "size": "application/json (Định dạng dữ liệu gửi đi)"
+      },
+      {
+        "header": "Accept",
+        "size": "application/json (Định dạng dữ liệu muốn nhận)"
+      },
+      {
+        "header": "Idempotency-Key",
+        "size": "UUID v4 (Chống trùng lặp giao dịch POST)"
+      },
+      {
+        "header": "ETag / If-None-Match",
+        "size": "Hash string (Caching & Optimistic Locking)"
+      }
+    ],
+    "diagrams": {
+      "encapsulation": {
+        "description": "Luồng xử lý một Request RESTful chuẩn qua các lớp kiến trúc Backend (ASP.NET Core / Node.js).",
+        "rows": [
+          {
+            "layer": "Client",
+            "pdu": "HTTP Request",
+            "blocks": [
+              {
+                "label": "POST /api/v1/orders",
+                "role": "header"
+              },
+              {
+                "label": "Headers (Auth, Idempotency-Key)",
+                "role": "header"
+              },
+              {
+                "label": "JSON Body",
+                "role": "data"
+              }
+            ]
+          },
+          {
+            "layer": "API Gateway / WAF",
+            "pdu": "Security & Routing",
+            "blocks": [
+              {
+                "label": "Rate Limiting",
+                "role": "header"
+              },
+              {
+                "label": "TLS Termination",
+                "role": "header"
+              },
+              {
+                "label": "Route to Service",
+                "role": "data"
+              }
+            ]
+          },
+          {
+            "layer": "Middleware Pipeline",
+            "pdu": "Cross-Cutting",
+            "blocks": [
+              {
+                "label": "AuthN/AuthZ (401/403)",
+                "role": "header"
+              },
+              {
+                "label": "Idempotency Check",
+                "role": "header"
+              },
+              {
+                "label": "Model Validation (400/422)",
+                "role": "data"
+              }
+            ]
+          },
+          {
+            "layer": "Controller & Service",
+            "pdu": "HTTP Response",
+            "blocks": [
+              {
+                "label": "201 Created",
+                "role": "header"
+              },
+              {
+                "label": "Location: /api/v1/orders/99",
+                "role": "header"
+              },
+              {
+                "label": "JSON Resource",
+                "role": "data"
+              }
+            ]
+          }
+        ],
+        "legend": {
+          "header": "Metadata / Xử lý hạ tầng & bảo mật",
+          "data": "Payload nghiệp vụ chính"
+        }
+      }
+    },
+    "questions": [
+      {
+        "id": "q-rest-001",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "rest",
+          "stateless",
+          "scalability"
+        ],
+        "question": "Tính chất Stateless (Phi trạng thái) trong RESTful API nghĩa là gì và mang lại lợi ích gì?",
+        "answer_short": "Server không lưu trạng thái phiên của Client; mỗi request tự mang đủ thông tin (Token), giúp dễ dàng mở rộng ngang (Horizontal Scaling).",
+        "answer_md": "**Stateless** nghĩa là Server không lưu trữ bất kỳ thông tin phiên làm việc (session state) nào của Client giữa các request. Mọi request gửi lên đều phải độc lập và tự chứa đầy đủ ngữ cảnh (ví dụ: JWT Token trong header `Authorization`).\n\n**Lợi ích lớn nhất:** Dễ dàng **Scale ngang (Horizontal Scaling)**. Khi hệ thống có 10 server chạy sau Load Balancer, request số 1 của user có thể vào Server A, request số 2 vào Server B mà không cần đồng bộ bộ nhớ Session giữa các server (không cần Sticky Session).",
+        "follow_ups": [
+          "Nếu dùng JWT thì làm sao thu hồi (revoke) token khi user đăng xuất hoặc bị khóa tài khoản?"
+        ]
+      },
+      {
+        "id": "q-rest-002",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "rest",
+          "http",
+          "basics"
+        ],
+        "question": "REST và HTTP có phải là một không?",
+        "answer_short": "Không. HTTP là giao thức truyền tải; REST là phong cách kiến trúc thiết kế API thường tận dụng giao thức HTTP.",
+        "answer_md": "Không. **HTTP** là một giao thức mạng tầng ứng dụng (Application protocol) định nghĩa cách Client và Server truyền nhận gói tin. **REST** là một tập hợp các nguyên tắc kiến trúc (architectural constraints) hướng dẫn cách thiết kế hệ thống phân tán. REST thường được triển khai trên nền HTTP vì HTTP có sẵn các động từ (`GET`, `POST`, `PUT`, `DELETE`), mã trạng thái và cơ chế caching rất khớp với triết lý của REST.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-003",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "put",
+          "patch",
+          "http-methods"
+        ],
+        "question": "Phân biệt PUT và PATCH? Khi nào dùng cái nào?",
+        "answer_short": "PUT thay thế/ghi đè toàn bộ tài nguyên; PATCH chỉ cập nhật một phần (các trường thay đổi).",
+        "answer_md": "**PUT** yêu cầu Client gửi lên **toàn bộ biểu diễn mới** của tài nguyên để ghi đè lên bản ghi cũ. Nếu Client bỏ sót trường nào trong payload của PUT, trường đó có thể bị gán về `null` hoặc giá trị mặc định.\n\n**PATCH** chỉ yêu cầu gửi lên **những trường cần sửa** (ví dụ chỉ gửi `{\"phoneNumber\": \"0909123456\"}`), tiết kiệm băng thông và an toàn hơn khi nhiều client cùng thao tác trên các trường khác nhau của một đối tượng.",
+        "follow_ups": [
+          "PUT có thể dùng để tạo mới tài nguyên (Upsert) được không? (Có, nếu Client tự định nghĩa được ID của tài nguyên đó và trả về 201 Created)"
+        ]
+      },
+      {
+        "id": "q-rest-004",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "idempotency",
+          "http-methods",
+          "reliability"
+        ],
+        "question": "Idempotency (Tính lũy đẳng) là gì? Những HTTP Method nào có tính chất này?",
+        "answer_short": "Là tính chất gọi 1 lần hay nhiều lần cùng một request thì trạng thái cuối cùng trên Server vẫn như nhau. Gồm GET, PUT, DELETE, HEAD, OPTIONS.",
+        "answer_md": "Một thao tác gọi là **Idempotent** nếu việc thực thi nó 1 lần hay N lần liên tiếp tạo ra **cùng một trạng thái tài nguyên trên Server**.\n\n* **Idempotent:** `GET`, `HEAD`, `OPTIONS`, `PUT` (ghi đè cùng dữ liệu thì kết quả không đổi), `DELETE` (xóa lần 1 mất dữ liệu, xóa lần 2 báo `404` nhưng trạng thái DB vẫn là không có dữ liệu đó).\n* **Không Idempotent:** `POST` (mỗi lần gọi tạo ra một bản ghi mới), `PATCH` (tùy cách thiết kế, ví dụ tăng số dư lên 10k thì không idempotent).",
+        "follow_ups": [
+          "Tại sao tính Idempotent lại quan trọng trong hệ thống phân tán / Microservices? (Vì mạng có thể chập chờn khiến Client hoặc API Gateway tự động Retry request)"
+        ]
+      },
+      {
+        "id": "q-rest-005",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "medium",
+        "tags": [
+          "delete",
+          "idempotency",
+          "status-codes"
+        ],
+        "question": "Gọi `DELETE /users/5` lần đầu trả về `204 No Content`, lần thứ hai trả về `404 Not Found`. Response khác nhau vậy sao vẫn gọi DELETE là Idempotent?",
+        "answer_short": "Idempotency xét trên trạng thái dữ liệu của Server sau khi gọi, chứ không yêu cầu HTTP Status Code trả về phải giống nhau.",
+        "answer_md": "Đây là câu hỏi bẫy kinh điển. Định nghĩa của Idempotency dựa trên **trạng thái của tài nguyên trên Server (side-effects)**, không phải HTTP Status Code trả về cho Client. Sau lần gọi thứ nhất, User 5 đã bị xóa khỏi hệ thống. Sau lần gọi thứ hai, User 5 vẫn ở trạng thái không tồn tại. Do trạng thái hệ thống không thay đổi thêm, `DELETE` vẫn là Idempotent.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-006",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "post",
+          "body",
+          "query",
+          "security"
+        ],
+        "question": "Tại sao không nên dùng Query Parameters hoặc Path Params trên URL để gửi dữ liệu khi tạo mới (POST) hoặc cập nhật (PUT/PATCH)?",
+        "answer_short": "Vì 4 lý do: Bảo mật (lộ URL trong logs/history), giới hạn độ dài URL (~2048 ký tự), không biểu diễn được cấu trúc JSON lồng nhau, và sai ngữ nghĩa REST.",
+        "answer_md": "Có 4 lý do cốt lõi:\n1. **Bảo mật:** URL được lưu dạng văn bản thuần trong lịch sử trình duyệt, proxy cache và server access logs. Gửi dữ liệu nhạy cảm trên URL làm lộ thông tin ngay cả khi dùng HTTPS.\n2. **Giới hạn độ dài:** Trình duyệt và Web Server giới hạn độ dài URL (thường 2KB - 8KB). Dữ liệu lớn sẽ bị cắt cụt gây lỗi.\n3. **Cấu trúc dữ liệu:** URL chỉ hỗ trợ cặp chuỗi phẳng `key=value`, trong khi Request Body hỗ trợ JSON/XML phân cấp phức tạp, mảng, kiểu dữ liệu rõ ràng hoặc file nhị phân.\n4. **Ngữ nghĩa REST:** Path Params dùng định danh tài nguyên *đã tồn tại*; Query dùng để lọc/tìm kiếm, không phải nơi chứa payload lưu trữ.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-007",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "path-params",
+          "query-params",
+          "url"
+        ],
+        "question": "Khi nào dùng Path Params, khi nào dùng Query Parameters?",
+        "answer_short": "Path Params dùng để định danh duy nhất một tài nguyên cụ thể (bắt buộc); Query Parameters dùng để lọc, tìm kiếm, sắp xếp hoặc phân trang (tùy chọn).",
+        "answer_md": "* **Path Params (`/orders/987`):** Dùng để trỏ chính xác tới một thực thể duy nhất. Nó là một phần của định danh tài nguyên, mang tính bắt buộc.\n* **Query Parameters (`/orders?status=completed&sort=desc&page=1`):** Dùng để tinh chỉnh kết quả truy vấn trên một tập hợp tài nguyên (lọc, tìm kiếm, phân trang, sắp xếp). Thường mang tính tùy chọn.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-008",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "medium",
+        "tags": [
+          "get",
+          "body",
+          "http"
+        ],
+        "question": "Phương thức GET có thể gửi kèm Request Body được không? Có nên làm vậy không?",
+        "answer_short": "Về mặt đặc tả HTTP thì không cấm, nhưng thực tế tuyệt đối không nên dùng vì nhiều Proxy, CDN, Firewall và Framework sẽ chặn hoặc bỏ qua body của GET.",
+        "answer_md": "Theo chuẩn RFC 9110 (HTTP Semantics), giao thức HTTP không cấm `GET` có body, nhưng quy định body của `GET` không mang ngữ nghĩa định danh tài nguyên.\n\n**Trong thực tế tuyệt đối tránh:** Nhiều thiết bị mạng (Proxy, WAF, CDN), trình duyệt (hàm `fetch` của JS ném lỗi ngay nếu GET có body) và server sẽ từ chối hoặc tự động cắt bỏ body của request `GET`. Nếu tiêu chí tìm kiếm quá phức tạp không nhét vừa Query URL (ví dụ tìm kiếm đa điều kiện nâng cao như Elasticsearch), người ta thường dùng ngoại lệ `POST /products/search` với điều kiện lọc đặt trong Body.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-009",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "url-design",
+          "nested-resources",
+          "flat-url"
+        ],
+        "question": "Trong quan hệ Cha - Con (ví dụ Course và Lesson), khi nào dùng URL lồng nhau (`/courses/42/lessons`) và khi nào dùng URL phẳng (`/lessons/999`)?",
+        "answer_short": "Dùng URL lồng nhau (tối đa 2 cấp) khi thao tác trên tập con của một cha cụ thể; dùng URL phẳng khi thao tác trực tiếp lên 1 con đã có ID duy nhất toàn hệ thống.",
+        "answer_md": "* **Dùng URL lồng nhau (`/courses/42/lessons`):** Khi cần lấy toàn bộ bài học thuộc khóa 42 (`GET`) hoặc tạo mới bài học vào thẳng khóa 42 (`POST`). Lưu ý chỉ nên lồng **tối đa 2 cấp** để tránh URL quá dài và khó bảo trì.\n* **Dùng URL phẳng (`/lessons/999`):** Khi bài học đã có khóa chính (ID = 999) duy nhất trên toàn bảng `Lessons`. Lúc này để xem chi tiết, sửa hoặc xóa bài học đó, gọi `GET /lessons/999` hoặc `PATCH /lessons/999` sẽ gọn gàng hơn nhiều so với việc bắt Client phải biết cả `courseId`.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-010",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "non-crud",
+          "url-design",
+          "best-practices"
+        ],
+        "question": "Làm thế nào để thiết kế các nghiệp vụ không phải CRUD thuần túy như 'Hủy đơn hàng' hay 'Gửi lại email xác nhận' theo chuẩn RESTful?",
+        "answer_short": "Có 3 cách: (1) Danh từ hóa hành động thành tài nguyên mới với POST; (2) Dùng PATCH đổi trường status; (3) Dùng động từ ở cuối URL với POST cho lệnh thuần túy.",
+        "answer_md": "Có 3 hướng tiếp cận chuẩn:\n1. **Biến hành động thành tài nguyên con (Danh từ hóa):** Thay vì `/orders/123/cancel`, tạo một bản ghi yêu cầu hủy: `POST /orders/123/cancellations` (giúp lưu được cả lý do hủy, thời gian hủy).\n2. **Cập nhật trạng thái qua PATCH:** Nếu chỉ là đổi cờ trạng thái: `PATCH /orders/123` với Body `{\"status\": \"CANCELLED\"}`.\n3. **Controller Pattern (Ngoại lệ dùng động từ với POST):** Với các hành động thực thi lệnh không lưu trữ tài nguyên mới: `POST /users/101/resend-verification-email`.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-011",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "url-design",
+          "conventions"
+        ],
+        "question": "Nêu các quy tắc cơ bản khi đặt tên Endpoint (URL) trong RESTful API.",
+        "answer_short": "Dùng danh từ số nhiều, chữ thường, dấu gạch ngang (-), không dấu gạch chéo cuối, không đuôi file (.json), và có versioning (/v1).",
+        "answer_md": "1. Dùng **danh từ số nhiều** (`/products`, `/users`), không dùng động từ (`/getProducts`).\n2. Dùng **chữ thường** và **dấu gạch ngang (`-`)** để phân tách từ (`/shipping-addresses`), tránh `camelCase` hoặc dấu gạch dưới `_`.\n3. Không để dấu `/` ở cuối URL.\n4. Không đưa định dạng file (`.json`, `.xml`) vào URL.\n5. Đặt phiên bản API ngay đầu đường dẫn (`/api/v1/...`).",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-012",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "status-codes",
+          "security",
+          "auth"
+        ],
+        "question": "Phân biệt mã lỗi `401 Unauthorized` và `403 Forbidden`?",
+        "answer_short": "401 là chưa xác thực (chưa đăng nhập / token lỗi); 403 là đã xác thực nhưng không có quyền truy cập tài nguyên.",
+        "answer_md": "* **`401 Unauthorized` (Thực chất là Unauthenticated):** Client chưa cung cấp thông tin xác thực hợp lệ (thiếu JWT Token, token sai chữ ký hoặc đã hết hạn). Server chưa biết bạn là ai.\n* **`403 Forbidden`:** Server đã xác thực thành công danh tính của bạn (ví dụ bạn là `User` thường), nhưng vai trò của bạn không được phép gọi API dành cho `Admin`. Đăng nhập lại cũng không giải quyết được lỗi 403.",
+        "follow_ups": [
+          "Khi nào nên trả về 404 thay vì 403? (Để tránh lộ sự tồn tại của tài nguyên nhạy cảm cho kẻ tấn công, ví dụ tài liệu mật của công ty khác)"
+        ]
+      },
+      {
+        "id": "q-rest-013",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "status-codes",
+          "validation"
+        ],
+        "question": "Phân biệt `400 Bad Request` và `422 Unprocessable Entity`?",
+        "answer_short": "400 dùng khi lỗi cú pháp/định dạng request (JSON hỏng, sai kiểu dữ liệu); 422 dùng khi đúng cú pháp nhưng vi phạm quy tắc nghiệp vụ/validation.",
+        "answer_md": "* **`400 Bad Request`:** Server không thể đọc hiểu request do lỗi cú pháp ở tầng giao thức/định dạng (ví dụ: chuỗi JSON thiếu dấu ngoặc nhọn, truyền chữ `\"abc\"` vào trường kiểu `int`, thiếu header bắt buộc).\n* **`422 Unprocessable Entity`:** Cú pháp JSON hoàn toàn hợp lệ và parse được thành object, nhưng dữ liệu vi phạm **quy tắc nghiệp vụ (Business Validation)** (ví dụ: email không đúng định dạng, mật khẩu quá ngắn, hoặc ngày check-out trước ngày check-in).",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-014",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "status-codes",
+          "post",
+          "async"
+        ],
+        "question": "Phân biệt `200 OK`, `201 Created`, `202 Accepted` và `204 No Content`?",
+        "answer_short": "200: thành công chung; 201: tạo mới thành công; 202: đã nhận việc để xử lý ngầm (async); 204: thành công nhưng không có body trả về.",
+        "answer_md": "* **`200 OK`:** Thành công cho các request đọc (`GET`) hoặc cập nhật (`PUT`/`PATCH`) có trả về dữ liệu.\n* **`201 Created`:** Tạo mới tài nguyên thành công (`POST`), thường kèm Header `Location` chứa URL của tài nguyên mới tạo.\n* **`202 Accepted`:** Server đã tiếp nhận request hợp lệ nhưng chưa xử lý xong ngay mà đẩy vào hàng đợi (Queue/Background Worker) để xử lý bất đồng bộ (ví dụ: xuất file báo cáo lớn, gửi email hàng loạt).\n* **`204 No Content`:** Xử lý thành công nhưng không cần trả về nội dung gì trong body (chuẩn mực cho `DELETE`).",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-015",
+        "source": "extra",
+        "type": "scenario",
+        "difficulty": "hard",
+        "tags": [
+          "pagination",
+          "database",
+          "performance"
+        ],
+        "question": "So sánh Offset-based Pagination và Cursor-based Pagination? Khi nào dùng loại nào?",
+        "answer_short": "Offset dùng số trang (dễ làm, nhảy trang được nhưng chậm ở trang sâu và dễ trùng/sót dữ liệu); Cursor dùng con trỏ bản ghi cuối (cực nhanh, ổn định cho real-time nhưng không nhảy trang được).",
+        "answer_md": "1. **Offset-based (`?page=100&limit=20`):**\n   * *Cơ chế:* `SELECT * FROM posts LIMIT 20 OFFSET 2000`.\n   * *Ưu điểm:* Dễ code, người dùng bấm nhảy thẳng tới trang bất kỳ (1, 2, ..., 50).\n   * *Nhược điểm:* Khi `OFFSET` lên tới hàng triệu, DB vẫn phải quét và đếm qua hàng triệu dòng trước khi bỏ đi gây chậm; nếu có bài viết mới thêm vào lúc người dùng đang chuyển trang, dữ liệu sẽ bị lặp lại ở trang sau.\n2. **Cursor-based / Keyset (`?cursor=xyz&limit=20`):**\n   * *Cơ chế:* Dựa vào một giá trị định danh có đánh Index (như `id` hoặc `created_at` được mã hóa Base64): `SELECT * FROM posts WHERE id < 500 ORDER BY id DESC LIMIT 20`.\n   * *Ưu điểm:* Tốc độ ổn định $O(\\log N)$ bất kể dữ liệu sâu bao nhiêu, không bao giờ bị trùng/lệch khi dữ liệu thay đổi liên tục (lý tưởng cho Infinite Scroll).\n   * *Nhược điểm:* Không thể nhảy thẳng tới trang số 10 mà chỉ đi Next/Previous.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-016",
+        "source": "extra",
+        "type": "scenario",
+        "difficulty": "hard",
+        "tags": [
+          "idempotency",
+          "payment",
+          "distributed-systems"
+        ],
+        "question": "Khách hàng bấm nút 'Thanh toán', mạng chập chờn khiến App tự động gửi lại request `POST /payments` 2 lần. Làm sao đảm bảo không trừ tiền khách 2 lần?",
+        "answer_short": "Sử dụng cơ chế Idempotency-Key (UUID) gửi trong Header, kết hợp lưu trạng thái xử lý vào Redis hoặc Database với Unique Constraint.",
+        "answer_md": "Vì `POST` không tự Idempotent, ta áp dụng **Idempotency-Key Pattern**:\n1. Khi người dùng mở màn hình thanh toán, Client sinh một mã ngẫu nhiên duy nhất (UUID v4) và đính kèm vào Header: `Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000`.\n2. Khi Server nhận request đầu tiên, nó kiểm tra key này trong **Redis** (hoặc bảng `idempotency_keys` có đánh Unique Index). Chưa có thì khóa (lock) key này lại, tiến hành trừ tiền, rồi lưu kết quả response vào Redis (kèm TTL 24h).\n3. Nếu request thứ 2 mang cùng `Idempotency-Key` gửi tới (do retry), Server thấy key đã tồn tại nên **không trừ tiền lại** mà trả thẳng về response đã lưu từ lần 1.",
+        "follow_ups": [
+          "Nếu request 1 đang xử lý dở (chưa xong) mà request 2 đã tới thì xử lý thế nào? (Trả về 409 Conflict hoặc 425 Too Early)"
+        ]
+      },
+      {
+        "id": "q-rest-017",
+        "source": "extra",
+        "type": "scenario",
+        "difficulty": "hard",
+        "tags": [
+          "etag",
+          "concurrency",
+          "caching"
+        ],
+        "question": "ETag là gì? Nó giải quyết được 2 bài toán lớn nào trong RESTful API?",
+        "answer_short": "ETag là mã hash đại diện cho phiên bản dữ liệu. Nó giải quyết: (1) HTTP Caching tiết kiệm băng thông (304) và (2) Optimistic Concurrency chống ghi đè dữ liệu (412).",
+        "answer_md": "**ETag (Entity Tag)** là một chuỗi định danh (thường là mã hash MD5/SHA hoặc rowversion) được Server gắn vào Header `ETag` của response để đánh dấu phiên bản hiện tại của tài nguyên.\n\nNó giải quyết 2 bài toán:\n1. **Tiết kiệm băng thông (Conditional GET):** Lần sau gọi `GET`, Client gửi kèm `If-None-Match: <ETag_cũ>`. Nếu dữ liệu chưa thay đổi, Server trả về `304 Not Modified` không kèm body, giúp giảm tải mạng.\n2. **Chống ghi đè đồng thời (Optimistic Concurrency Control):** Hai nhân viên cùng mở sửa đơn hàng `v1`. Nhân viên A lưu trước, ETag đổi thành `v2`. Nhân viên B bấm lưu sau kèm header `If-Match: \"v1\"`. Server thấy `v1 != v2` nên chặn lại và báo lỗi `412 Precondition Failed`, tránh làm mất dữ liệu của nhân viên A.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-018",
+        "source": "extra",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "versioning",
+          "api-design"
+        ],
+        "question": "Có những cách nào để đánh phiên bản (Versioning) cho RESTful API? Ưu nhược điểm từng cách?",
+        "answer_short": "4 cách: URI Path (/v1/), Query Param (?v=1), Custom Header (X-API-Version), và Media Type Header (Accept). URI Path phổ biến nhất vì dễ dùng và dễ cache.",
+        "answer_md": "1. **URI Path Versioning (`/api/v1/users`):** Phổ biến nhất. *Ưu:* Rõ ràng, dễ test trên trình duyệt, CDN/Proxy cache dễ dàng. *Nhược:* Thay đổi URL của tài nguyên khi nâng cấp version.\n2. **Query Parameter (`/api/users?version=1`):** *Ưu:* Dễ thêm vào các endpoint cũ, có thể đặt giá trị mặc định. *Nhược:* Một số proxy cũ không cache URL có query param.\n3. **Custom Header (`X-API-Version: 1`):** *Ưu:* Giữ URL sạch sẽ chuẩn REST. *Nhược:* Khó test nhanh trên trình duyệt, bắt buộc dùng tool như Postman/curl.\n4. **Media Type / Content Negotiation (`Accept: application/vnd.myapi.v1+json`):** Chuẩn REST thuần túy nhất nhưng cấu hình phức tạp nhất.",
+        "follow_ups": [
+          "Khi nào thì bắt buộc phải tăng version API (Breaking Changes)?"
+        ]
+      },
+      {
+        "id": "q-rest-019",
+        "source": "extra",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "content-negotiation",
+          "headers"
+        ],
+        "question": "Content Negotiation (Đàm phán nội dung) trong REST là gì?",
+        "answer_short": "Là cơ chế Client và Server thỏa thuận định dạng dữ liệu (JSON, XML), ngôn ngữ hoặc kiểu nén thông qua HTTP Headers như Accept, Accept-Language, Accept-Encoding.",
+        "answer_md": "Cùng một tài nguyên `/users/1`, nhưng Mobile App muốn nhận **JSON**, hệ thống ngân hàng cũ muốn nhận **XML**, còn trình duyệt muốn nhận dữ liệu nén **gzip**.\n\n**Content Negotiation** cho phép Client khai báo mong muốn qua Request Headers (`Accept: application/xml`, `Accept-Language: vi-VN`, `Accept-Encoding: gzip`) và Server sẽ định dạng lại dữ liệu trả về tương ứng kèm Response Headers (`Content-Type`, `Content-Language`, `Content-Encoding`) mà không cần tạo nhiều URL khác nhau.",
+        "follow_ups": [
+          "Nếu Server không hỗ trợ định dạng Client yêu cầu trong header Accept thì trả về mã lỗi gì? (406 Not Acceptable)"
+        ]
+      },
+      {
+        "id": "q-rest-020",
+        "source": "extra",
+        "type": "concept",
+        "difficulty": "hard",
+        "tags": [
+          "hateoas",
+          "richardson-maturity-model"
+        ],
+        "question": "HATEOAS là gì? Tại sao nhiều hệ thống thực tế lại ít dùng đến nó?",
+        "answer_short": "Là nguyên tắc trả về dữ liệu kèm theo các đường link hành động tiếp theo (hypermedia). Ít dùng trong thực tế vì tăng kích thước payload và Frontend hiện đại tự quản lý routing.",
+        "answer_md": "**HATEOAS (Hypermedia as the Engine of Application State)** là mức cao nhất (Level 3) của REST. Khi Client gọi `GET /orders/10`, ngoài dữ liệu đơn hàng, Server trả thêm mảng `_links` chỉ ra các hành động hợp lệ tiếp theo (ví dụ link `cancel`, link `payment`).\n\n**Lý do ít dùng ở các ứng dụng Web/Mobile thông thường:**\n* Làm tăng kích thước JSON response (tốn băng thông).\n* Các Frontend framework hiện đại (React, Angular, iOS/Android) thường đã biết trước luồng nghiệp vụ và tự quản lý trạng thái UI thay vì đọc link động từ API. HATEOAS chủ yếu hữu ích cho các Public API mở rộng lớn.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-021",
+        "source": "extra",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "error-handling",
+          "rfc7807",
+          "aspnet"
+        ],
+        "question": "Tại sao không nên trả về HTTP 200 OK cho mọi response rồi nhét mã lỗi vào bên trong JSON (kiểu `{ \"code\": 404, \"success\": false }`)?",
+        "answer_short": "Vì phá vỡ chuẩn HTTP khiến các công cụ hạ tầng (CDN, Load Balancer, Monitoring, HTTP Client) hiểu nhầm request thành công, gây cache nhầm lỗi và mất khả năng tự động retry.",
+        "answer_md": "Việc gói lỗi trong `200 OK` (anti-pattern thường gặp ở người mới) gây ra 3 hậu quả nghiêm trọng:\n1. **Lỗi hệ thống giám sát (Monitoring/APM):** Các công cụ như Azure Application Insights, Datadog, Prometheus sẽ đếm tất cả request lỗi là thành công (tỷ lệ lỗi = 0%), khiến DevOps không nhận được cảnh báo khi hệ thống sập.\n2. **Cache nhầm dữ liệu lỗi:** CDN hoặc trình duyệt thấy `200 OK` có thể lưu cache luôn thông báo lỗi đó cho người dùng sau.\n3. **Mất tính năng tự động của thư viện Client:** Các thư viện như Axios, HttpClient, Polly dựa vào mã `429` hoặc `503` để tự động thực hiện Retry/Circuit Breaker.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-022",
+        "source": "extra",
+        "type": "scenario",
+        "difficulty": "hard",
+        "tags": [
+          "rate-limiting",
+          "security",
+          "status-codes"
+        ],
+        "question": "Khi API bị spam quá nhiều request, Backend bảo vệ hệ thống bằng Rate Limiting như thế nào và trả về gì?",
+        "answer_short": "Dùng các thuật toán như Token Bucket hoặc Sliding Window lưu trên Redis; khi vượt ngưỡng thì chặn lại và trả về mã `429 Too Many Requests` kèm header `Retry-After`.",
+        "answer_md": "**Rate Limiting** giới hạn số lượng request từ một IP, User ID hoặc API Key trong một khoảng thời gian (ví dụ: tối đa 100 requests/phút).\n\n* **Triển khai thực tế:** Dùng **Redis** kết hợp các thuật toán như **Fixed Window**, **Sliding Window Log** hoặc **Token Bucket** tại tầng API Gateway hoặc Middleware (trong ASP.NET Core có sẵn `AddRateLimiter`).\n* **Phản hồi chuẩn:** Trả về mã **`429 Too Many Requests`** kèm các header thông tin như `X-RateLimit-Limit`, `X-RateLimit-Remaining` và **`Retry-After: 30`** (báo Client đợi 30 giây hãy gọi lại).",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-023",
+        "source": "extra",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "rest-vs-graphql",
+          "architecture"
+        ],
+        "question": "Over-fetching và Under-fetching trong RESTful API là gì? Cách khắc phục?",
+        "answer_short": "Over-fetching là lấy thừa trường dữ liệu không dùng; Under-fetching là phải gọi nhiều API mới đủ dữ liệu. Khắc phục bằng Sparse Fieldsets (?fields=...), BFF hoặc GraphQL.",
+        "answer_md": "* **Over-fetching:** Endpoint `GET /users/1` trả về 30 trường thông tin (địa chỉ, lịch sử, cấu hình...) trong khi màn hình Mobile chỉ cần đúng `name` và `avatar` -> lãng phí băng thông.\n* **Under-fetching (N+1 Requests):** Để hiển thị trang chi tiết bài viết, Client phải gọi `GET /posts/1`, sau đó gọi tiếp `GET /users/5` lấy tên tác giả, rồi gọi `GET /posts/1/comments` lấy bình luận -> tốn nhiều round-trip mạng.\n* **Cách khắc phục trong REST:** Hỗ trợ tham số chọn trường (**Sparse Fieldsets**: `GET /users/1?fields=id,name,avatar`), nhúng dữ liệu liên quan (`?include=author,comments`), xây dựng lớp **BFF (Backend for Frontend)**, hoặc chuyển sang **GraphQL** nếu dữ liệu quá phân mảnh.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-024",
+        "source": "extra",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "rest-vs-grpc",
+          "architecture"
+        ],
+        "question": "So sánh REST (HTTP/1.1 + JSON) và gRPC? Khi nào dùng cái nào?",
+        "answer_short": "REST dùng JSON dễ đọc, thân thiện trình duyệt, phù hợp Public API; gRPC dùng HTTP/2 + Protobuf nhị phân tốc độ rất cao, phù hợp giao tiếp nội bộ giữa các Microservices.",
+        "answer_md": "* **RESTful API:** Truyền dữ liệu dạng văn bản **JSON** qua HTTP. *Ưu điểm:* Dễ đọc, dễ debug, hỗ trợ trực tiếp trên mọi trình duyệt, hệ sinh thái công cụ phong phú. *Phù hợp:* Public API, giao tiếp giữa Frontend (Web/Mobile) và Backend.\n* **gRPC:** Sử dụng **HTTP/2** (hỗ trợ multiplexing, streaming 2 chiều) và định dạng nhị phân **Protocol Buffers (Protobuf)** nhỏ gọn hơn JSON 5-10 lần, sinh code tự động theo hợp đồng `.proto`. *Nhược điểm:* Không đọc được bằng mắt thường, trình duyệt không gọi trực tiếp được (cần gRPC-Web). *Phù hợp:* Giao tiếp nội bộ tốc độ cao giữa các **Microservices**.",
+        "follow_ups": []
+      },
+      {
+        "id": "q-rest-025",
+        "source": "extra",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "bulk-operations",
+          "batch",
+          "url-design"
+        ],
+        "question": "Làm sao thiết kế API xóa hoặc cập nhật hàng loạt (Bulk Delete / Batch Update) theo chuẩn RESTful?",
+        "answer_short": "Có thể dùng `DELETE /users?ids=1,2,3` nếu danh sách ngắn, hoặc dùng endpoint riêng như `POST /users/batch-delete` với danh sách IDs trong Body nếu danh sách lớn.",
+        "answer_md": "Chuẩn REST gốc tập trung vào từng tài nguyên đơn lẻ, nhưng thực tế luôn cần thao tác hàng loạt:\n* **Cách 1 (Query Params - cho số lượng ít):** `DELETE /products?ids=10,15,22`.\n* **Cách 2 (Batch Endpoint - cho số lượng lớn):** Vì `DELETE` không nên chứa body và URL có giới hạn độ dài, các hãng lớn (như Google, Microsoft) dùng quy ước `POST /products/batch-delete` hoặc `POST /products:batchDelete` với Body: `{ \"ids\": [10, 15, 22, ...] }`.\n* **Status code trả về:** Nếu toàn bộ thành công trả `200 OK` hoặc `204 No Content`. Nếu một số ID thành công, một số ID thất bại trả về **`207 Multi-Status`** kèm chi tiết từng mục.",
+        "follow_ups": []
+      }
+    ],
+    "exercises": [
+      {
+        "id": "ex-rest-01",
+        "prompt": "Sửa lại các Endpoint sai chuẩn sau thành chuẩn RESTful: (1) `GET /getAllCustomers`, (2) `POST /customers/delete/15`, (3) `GET /customers/15/orders/99/items/5`.",
+        "answer_md": "(1) `GET /customers` (bỏ động từ). (2) `DELETE /customers/15` (dùng đúng HTTP method). (3) `GET /orders/99/items` hoặc `GET /order-items/5` (tránh lồng quá 2 cấp khi tài nguyên con đã có ID riêng)."
+      },
+      {
+        "id": "ex-rest-02",
+        "prompt": "Xác định mã HTTP Status Code phù hợp nhất cho 4 tình huống: (a) Tạo đơn hàng mới thành công, (b) Xóa giỏ hàng thành công, (c) User thường gọi API xóa tài khoản Admin, (d) Đăng ký tài khoản với Email đã tồn tại.",
+        "answer_md": "(a) `201 Created`. (b) `204 No Content`. (c) `403 Forbidden`. (d) `409 Conflict` (hoặc `422 Unprocessable Entity`)."
+      },
+      {
+        "id": "ex-rest-03",
+        "prompt": "Bạn cần thiết kế API tìm kiếm sản phẩm theo từ khóa 'laptop', danh mục 'electronics', giá từ 10-20 triệu, trang số 2. Viết URL chuẩn.",
+        "answer_md": "`GET /api/v1/products?q=laptop&category=electronics&minPrice=10000000&maxPrice=20000000&page=2`"
+      },
+      {
+        "id": "ex-rest-04",
+        "prompt": "Một API cập nhật số dư tài khoản bằng cách cộng thêm 50.000đ: `PATCH /accounts/1` với body `{\"addAmount\": 50000}`. API này có Idempotent không? Sửa lại thế nào để an toàn hơn?",
+        "answer_md": "**Không Idempotent**, vì gọi 2 lần sẽ cộng 100.000đ. Để an toàn, nên biến giao dịch cộng tiền thành một tài nguyên giao dịch riêng: `POST /accounts/1/transactions` kèm Header `Idempotency-Key: <uuid>`."
+      },
+      {
+        "id": "ex-rest-05",
+        "prompt": "Client gọi `GET /users/1` kèm Header `If-None-Match: \"abc123\"`. Dữ liệu trên Server không thay đổi (ETag vẫn là `\"abc123\"`). Server trả về mã gì và Body có gì?",
+        "answer_md": "Server trả về **`304 Not Modified`** và **Body hoàn toàn rỗng** để tiết kiệm băng thông."
+      }
+    ],
+    "quiz": [
+      {
+        "id": "qz-rest-01",
+        "prompt": "HTTP Method nào sau đây KHÔNG có tính chất Idempotent (Lũy đẳng) theo mặc định?",
+        "options": [
+          {
+            "id": "a",
+            "text": "GET"
+          },
+          {
+            "id": "b",
+            "text": "PUT"
+          },
+          {
+            "id": "c",
+            "text": "POST"
+          },
+          {
+            "id": "d",
+            "text": "DELETE"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "POST dùng để tạo mới tài nguyên nên mỗi lần gọi sẽ sinh ra một bản ghi mới trên Server."
+      },
+      {
+        "id": "qz-rest-02",
+        "prompt": "Để cập nhật riêng trường `email` của người dùng có ID = 42 mà giữ nguyên các trường khác, nên dùng thiết kế nào?",
+        "options": [
+          {
+            "id": "a",
+            "text": "PUT /users/42"
+          },
+          {
+            "id": "b",
+            "text": "PATCH /users/42"
+          },
+          {
+            "id": "c",
+            "text": "POST /users/42/updateEmail"
+          },
+          {
+            "id": "d",
+            "text": "GET /users/42?email=new@mail.com"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "PATCH dùng để cập nhật một phần (partial update) của tài nguyên đã định danh qua Path Params."
+      },
+      {
+        "id": "qz-rest-03",
+        "prompt": "Người dùng đã đăng nhập (Token hợp lệ) nhưng cố truy cập chức năng chỉ dành cho Quản trị viên. Mã lỗi HTTP nào đúng nhất?",
+        "options": [
+          {
+            "id": "a",
+            "text": "400 Bad Request"
+          },
+          {
+            "id": "b",
+            "text": "401 Unauthorized"
+          },
+          {
+            "id": "c",
+            "text": "403 Forbidden"
+          },
+          {
+            "id": "d",
+            "text": "404 Not Found"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "401 là chưa xác thực (chưa đăng nhập); 403 là đã xác thực nhưng không đủ quyền hạn."
+      },
+      {
+        "id": "qz-rest-04",
+        "prompt": "Lý do nào KHÔNG PHẢI là lý do khiến POST tránh truyền dữ liệu tạo mới qua URL (Query/Params)?",
+        "options": [
+          {
+            "id": "a",
+            "text": "URL bị lưu lại trong lịch sử trình duyệt và Server logs gây mất an toàn"
+          },
+          {
+            "id": "b",
+            "text": "URL bị giới hạn độ dài ký tự"
+          },
+          {
+            "id": "c",
+            "text": "Giao thức HTTP nghiêm cấm tuyệt đối POST đi kèm Query Parameters"
+          },
+          {
+            "id": "d",
+            "text": "URL không biểu diễn được cấu trúc dữ liệu JSON lồng nhau phức tạp"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "Về mặt kỹ thuật HTTP vẫn cho phép POST có Query Params trên URL, nhưng thiết kế REST tránh dùng để chứa payload dữ liệu vì lý do bảo mật, độ dài và cấu trúc."
+      },
+      {
+        "id": "qz-rest-05",
+        "prompt": "Ưu điểm lớn nhất của Cursor-based Pagination so với Offset-based Pagination là gì?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Cho phép người dùng nhảy trực tiếp tới trang số 100 bất kỳ"
+          },
+          {
+            "id": "b",
+            "text": "Tốc độ truy vấn nhanh ở dữ liệu lớn và không bị trùng/sót bản ghi khi dữ liệu thay đổi real-time"
+          },
+          {
+            "id": "c",
+            "text": "Không cần đánh Index trong cơ sở dữ liệu"
+          },
+          {
+            "id": "d",
+            "text": "Tự động cache kết quả trên trình duyệt"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "Cursor-based dùng mệnh đề WHERE trên cột có Index nên không phải quét bỏ qua các dòng như OFFSET, đồng thời giữ vị trí con trỏ chính xác khi có dữ liệu mới chèn vào."
+      },
+      {
+        "id": "qz-rest-06",
+        "prompt": "Header nào giúp bảo vệ các request `POST` (như thanh toán) khỏi việc bị thực thi trùng lặp 2 lần khi mạng chập chờn?",
+        "options": [
+          {
+            "id": "a",
+            "text": "If-None-Match"
+          },
+          {
+            "id": "b",
+            "text": "Idempotency-Key"
+          },
+          {
+            "id": "c",
+            "text": "Accept-Encoding"
+          },
+          {
+            "id": "d",
+            "text": "X-Forwarded-For"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "Idempotency-Key chứa một UUID duy nhất cho mỗi giao dịch, giúp Server nhận diện và trả về kết quả cũ nếu nhận được request lặp lại."
+      }
+    ],
+    "key_takeaways": [
+      "REST hướng tài nguyên: URL là danh từ số nhiều, hành động nằm ở HTTP Method.",
+      "Path Params dùng để định danh tài nguyên bắt buộc; Query dùng để lọc/phân trang tùy chọn; Body chứa dữ liệu tạo/sửa.",
+      "Hiểu rõ Idempotency (GET, PUT, DELETE) và dùng Idempotency-Key để bảo vệ POST trong các giao dịch quan trọng.",
+      "Trả về đúng HTTP Status Code (201, 204, 400, 401, 403, 404, 409, 422, 429) và cấu trúc lỗi chuẩn RFC 7807.",
+      "Áp dụng Cursor Pagination cho dữ liệu lớn và ETag cho Caching / Optimistic Concurrency."
+    ],
+    "references": [
+      {
+        "title": "RESTful Web API Design – Microsoft Azure Architecture Center",
+        "url": "https://learn.microsoft.com/en-us/azure/architecture/best-practices/api-design",
+        "type": "docs",
+        "note": "Tài liệu chuẩn mực nhất về thiết kế REST API, phân trang, versioning và xử lý lỗi."
+      },
+      {
+        "title": "RFC 9110: HTTP Semantics",
+        "url": "https://www.rfc-editor.org/rfc/rfc9110.html",
+        "type": "spec",
+        "note": "Đặc tả chính thức về HTTP Methods, Idempotency và Status Codes."
+      },
+      {
+        "title": "RFC 7807 / RFC 9457: Problem Details for HTTP APIs",
+        "url": "https://www.rfc-editor.org/rfc/rfc9457.html",
+        "type": "spec",
+        "note": "Chuẩn trả về lỗi JSON thống nhất cho REST API."
+      },
+      {
+        "title": "Stripe API Reference – Idempotent Requests & Pagination",
+        "url": "https://docs.stripe.com/api/idempotent_requests",
+        "type": "docs",
+        "note": "Ví dụ thực tế xuất sắc nhất về cách triển khai Idempotency-Key và Cursor Pagination."
+      }
+    ],
+    "next_chapter": {
+      "id": "network-09",
+      "title": "Cookie, Session, JWT, CORS, OAuth2/OIDC"
+    }
+  }
+}

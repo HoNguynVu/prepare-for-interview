@@ -31,6 +31,7 @@ export function ChapterView({ chapter, labels, chapterLinks = {} }: ChapterViewP
   const questionsById = new Map(chapter.questions.map((q) => [q.id, q]));
   const sections = [...chapter.sections].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   const diagramLinks = chapterDiagramLinks(chapter);
+  const chapterDiagrams = Object.entries(chapter.diagrams ?? {}).filter(([id]) => !diagramLinks[id]);
 
   return (
     <div className="space-y-14">
@@ -48,6 +49,10 @@ export function ChapterView({ chapter, labels, chapterLinks = {} }: ChapterViewP
             />
           )}
         </SectionBlock>
+      ))}
+
+      {chapterDiagrams.map(([id, diagram]) => (
+        <ChapterDiagram key={id} diagram={diagram} L={L} />
       ))}
 
       {hasQuickRef(chapter) && <QuickReference chapter={chapter} L={L} />}
@@ -384,7 +389,7 @@ function SectionBlock({
             <ul className="list-disc space-y-2 pl-5 leading-7">
               {s.key_points.map((k, i) => (
                 <li key={i}>
-                  <MdInline text={k} />
+                  <Md text={k} />
                 </li>
               ))}
             </ul>
@@ -434,9 +439,7 @@ function SectionBlock({
               {s.examples.map((e, i) => (
                 <li key={i} className="flex gap-3 rounded-lg border border-zinc-200 p-3 text-sm leading-6 dark:border-zinc-800">
                   <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-zinc-400" />
-                  <span>
-                    <MdInline text={e} />
-                  </span>
+                  <Md text={e} className="min-w-0 flex-1 leading-6" />
                 </li>
               ))}
             </ul>
@@ -699,6 +702,7 @@ function ComparisonTable({ table }: { table: NonNullable<ChapterSection["compari
 
 function QuickReference({ chapter, L }: { chapter: Chapter; L: Labeler }) {
   const st = chapter.summary_table;
+  const describesHttpHeaders = chapter.slug === "restful-api";
   return (
     <Block id={CHAPTER_ANCHORS.quickRef} title={L("quickReference")}>
       <div className="space-y-8">
@@ -726,8 +730,12 @@ function QuickReference({ chapter, L }: { chapter: Chapter; L: Labeler }) {
 
         {chapter.header_sizes && chapter.header_sizes.length > 0 && (
           <div>
-            <SubHeading>{L("headerSizes")}</SubHeading>
-            <DataTable columns={[L("header"), L("size")]} rows={chapter.header_sizes.map((h) => [h.header, h.size])} firstColStrong />
+            <SubHeading>{L(describesHttpHeaders ? "httpHeaders" : "headerSizes")}</SubHeading>
+            <DataTable
+              columns={[L("header"), L(describesHttpHeaders ? "headerValueAndPurpose" : "size")]}
+              rows={chapter.header_sizes.map((h) => [h.header, h.size])}
+              firstColStrong
+            />
           </div>
         )}
       </div>

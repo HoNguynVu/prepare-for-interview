@@ -74,6 +74,8 @@
     "quickReference": "Quick reference",
     "mnemonics": "Mnemonics",
     "headerSizes": "Header sizes",
+    "httpHeaders": "HTTP headers",
+    "headerValueAndPurpose": "Example value and purpose",
     "header": "Header",
     "size": "Size",
     "questionBank": "Question bank",
