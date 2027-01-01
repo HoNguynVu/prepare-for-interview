@@ -1,0 +1,2261 @@
+{
+  "schema_version": "1.0",
+  "course": {
+    "id": "security-interview",
+    "title": "Security cho phỏng vấn Backend",
+    "description": "Ôn bảo mật qua các tình huống của một ví điện tử dùng JavaScript, ASP.NET Core và PostgreSQL. Mỗi chương nhỏ có 4 câu trắc nghiệm. Cuối bài có 10 câu tổng hợp.",
+    "planned_chapters": [
+      {
+        "order": 1,
+        "id": "security-01",
+        "title": "Bảo mật web và API từ trình duyệt đến cơ sở dữ liệu"
+      }
+    ]
+  },
+  "chapter": {
+    "id": "security-01",
+    "order": 1,
+    "slug": "web-backend-security",
+    "title": "Bảo mật web và API từ trình duyệt đến cơ sở dữ liệu",
+    "subtitle": "Ai gửi yêu cầu, ai có quyền đọc dữ liệu và tầng nào phải kiểm tra?",
+    "level": "beginner-intermediate",
+    "estimated_study_minutes": 125,
+    "learning_objectives": [
+      "Theo dấu một yêu cầu từ trình duyệt qua gateway, API, cache, cơ sở dữ liệu và hàng đợi.",
+      "Phân biệt XSS, CSRF và SSRF bằng nơi chạy mã, bên gửi yêu cầu và quyền bị lợi dụng.",
+      "Dự đoán cookie có được gửi, preflight có xảy ra và JavaScript có đọc được phản hồi hay không.",
+      "Đọc ví dụ C# để tìm chỗ cần kiểm tra JWT, quyền trên bản ghi và trường dữ liệu.",
+      "Chọn cách phòng ngừa injection, lộ dữ liệu qua cache, log, bản sao lưu và xử lý sự kiện trùng.",
+      "Đề xuất phép kiểm thử xác nhận bản sửa với hai tài khoản giả lập."
+    ],
+    "sections": [
+      {
+        "id": "s1-cia-tls",
+        "order": 1,
+        "title": "Chương 1. Theo dấu một yêu cầu xem số dư",
+        "type": "theory",
+        "content_md": "An đăng nhập vào ví và mở màn hình số dư. Trình duyệt gửi yêu cầu qua HTTPS đến API Gateway. Gateway chuyển danh tính đã xác thực cho dịch vụ ví. Dịch vụ kiểm tra quyền, đọc cache hoặc PostgreSQL, rồi trả đúng số dư. Mỗi chặng có thể gặp một loại lỗi khác nhau.\n\n| Mục tiêu CIA | Câu hỏi cần đặt | Sự cố minh họa |\n|---|---|---|\n| Confidentiality – bí mật | Ai được xem? | Bình thấy số dư của An. |\n| Integrity – toàn vẹn | Ai được sửa và sửa mấy lần? | Cùng một giao dịch bị ghi nợ hai lần. |\n| Availability – sẵn sàng | Khi cần có dùng được không? | Hàng đợi quá tải khiến lịch sử giao dịch không mở được. |\n\n**Man-in-the-Middle (MITM)** là tình huống một bên chen vào đường truyền. Với HTTPS và chứng chỉ được xác minh đúng, TLS bảo vệ nội dung và tính toàn vẹn trên kết nối, đồng thời giúp client xác thực máy chủ. Nếu gateway kết thúc TLS, phải xem xét riêng kết nối tiếp theo đến service. Một response chứa nhầm hồ sơ vẫn có thể được truyền nguyên vẹn qua HTTPS.\n\n**Trắc nghiệm cuối chương** · Câu 01–04 trong mục Quiz.",
+        "key_points": [
+          "Vẽ đường đi của dữ liệu trước khi chọn biện pháp bảo vệ.",
+          "Xác thực trả lời “Ai đang gọi?”. Phân quyền trả lời “Người này được làm gì với tài nguyên nào?”.",
+          "Cùng một sự cố có thể ảnh hưởng nhiều mục tiêu CIA."
+        ],
+        "question_ids": [
+          "q-sec01-001",
+          "q-sec01-002"
+        ],
+        "quiz_ids": [
+          "qz-sec01-01",
+          "qz-sec01-02",
+          "qz-sec01-03",
+          "qz-sec01-04"
+        ]
+      },
+      {
+        "id": "s2-xss",
+        "order": 2,
+        "title": "Chương 2. XSS và dữ liệu trên giao diện",
+        "type": "theory",
+        "content_md": "An gửi tiền cho Bình kèm ghi chú. Backend lưu ghi chú rồi trả nó cho màn hình lịch sử của Bình. Nếu giao diện diễn giải ghi chú như mã thực thi, mã chạy trong **trình duyệt của Bình**, với quyền mà trang đó có.\n\nThử so sánh hai cách hiển thị một chuỗi vô hại trong một phần tử văn bản thông thường.\n\n```javascript\nconst note = \"<b>Tiền ăn trưa</b>\";\na.innerHTML = note;\nb.textContent = note;\n```\n\nÔ a hiển thị chữ đậm. Ô b hiển thị nguyên cả thẻ. Kết quả này cho thấy ô a phân tích HTML. Riêng việc chữ được in đậm chưa chứng minh JavaScript đã chạy.\n\n| Khái niệm | Dấu hiệu |\n|---|---|\n| Stored XSS | Dữ liệu được lưu rồi hiển thị lại cho người xem. |\n| Reflected XSS | Server đưa dữ liệu từ request hiện tại vào response một cách thiếu an toàn. |\n| DOM-based XSS | JavaScript phía client đưa dữ liệu vào vị trí có thể thực thi mã. |\n\nStored và Reflected mô tả đường đi của dữ liệu. DOM-based mô tả nơi xảy ra lỗi xử lý. Một ghi chú lưu trong DB rồi được JavaScript chèn vào DOM có thể thuộc cả Stored và DOM-based.\n\nVới React, ưu tiên `<p>{note}</p>` cho văn bản. Nếu nghiệp vụ cần rich text, lọc HTML bằng thư viện được duy trì, chẳng hạn DOMPurify. Áp dụng CSP như một lớp bổ sung. **Clickjacking** là việc đánh lừa người dùng bấm vào giao diện được nhúng. Nếu trang không cần được nhúng, có thể đặt HTTP header `Content-Security-Policy: frame-ancestors 'none'`.\n\n**Trắc nghiệm cuối chương** · Câu 05–08 trong mục Quiz.",
+        "key_points": [
+          "Chọn cách xử lý theo ngữ cảnh HTML, URL, JavaScript hoặc CSS.",
+          "HttpOnly hạn chế đọc cookie. Mã chạy trong trang vẫn có thể đọc dữ liệu hiển thị.",
+          "JSON từ API có thể đi vào một điểm render nguy hiểm ở frontend."
+        ],
+        "question_ids": [
+          "q-sec01-003",
+          "q-sec01-004"
+        ],
+        "quiz_ids": [
+          "qz-sec01-05",
+          "qz-sec01-06",
+          "qz-sec01-07",
+          "qz-sec01-08"
+        ]
+      },
+      {
+        "id": "s3-cookie",
+        "order": 3,
+        "title": "Chương 3. Cookie, phiên đăng nhập và SameSite",
+        "type": "theory",
+        "content_md": "Bạn đang đọc tin trên một website và bấm liên kết đến ngân hàng. Ngân hàng vẫn nhận ra bạn dù trang tin không biết mật khẩu. **Trình duyệt** giữ cookie. Khi chuẩn bị gửi request, nó xét URL đích, phạm vi cookie và ngữ cảnh khởi tạo yêu cầu.\n\n```http\nSet-Cookie: session_id=DEMO; Path=/; HttpOnly; Secure; SameSite=Lax\n```\n\nVới cookie này, nếu không có Domain thì chỉ host đã đặt cookie mới nhận lại nó. Path giới hạn đường dẫn phù hợp. Secure yêu cầu đường truyền an toàn trong tình huống web thông thường. HttpOnly ngăn JavaScript đọc trực tiếp giá trị cookie.\n\n**Origin** gồm giao thức, host và port. **Site** trong các ví dụ HTTPS này dựa trên giao thức và miền đăng ký. `https://app.example.com` và `https://api.example.com` khác origin nhưng cùng site. CORS và SameSite có thể cho kết quả khác nhau.\n\n| Từ một site khác đến ngân hàng | Strict | Lax ghi rõ | None + Secure |\n|---|---|---|---|\n| Mở liên kết GET ở trang chính | Không | Có thể | Có thể |\n| Submit form POST | Không | Không | Có thể |\n| Tải ảnh nhúng | Không | Không | Có thể |\n\n“Có thể” nghĩa là SameSite cho phép. Còn phải xét URL, hạn dùng, chế độ credentials và chính sách trình duyệt. Nếu bỏ hẳn thuộc tính SameSite, một số trình duyệt áp dụng mặc định có ngoại lệ cho cookie mới đặt. Bài tập luôn ghi rõ giá trị để tránh nhập nhằng.\n\nVới **fetch**, credentials mặc định là `same-origin`. Chọn `include` cho phép xét cookie ở request khác origin, nhưng các quy tắc cookie vẫn áp dụng. localStorage và sessionStorage được JavaScript cùng origin truy cập theo phạm vi của chúng. Trình duyệt không tự lấy token trong đó để tạo Authorization header.\n\n**Trắc nghiệm cuối chương** · Câu 09–12 trong mục Quiz.",
+        "key_points": [
+          "Tách nơi mở trang khỏi đích nhận cookie.",
+          "Cùng site có thể khác origin. Đọc kỹ loại request trước khi kết luận.",
+          "Cookie phiên được xét theo URL và chính sách mỗi lần gửi, kể cả khi tab ngân hàng đã đóng nhưng phiên còn hạn."
+        ],
+        "question_ids": [
+          "q-sec01-005",
+          "q-sec01-006"
+        ],
+        "quiz_ids": [
+          "qz-sec01-09",
+          "qz-sec01-10",
+          "qz-sec01-11",
+          "qz-sec01-12"
+        ]
+      },
+      {
+        "id": "s4-csrf-cors",
+        "order": 4,
+        "title": "Chương 4. CSRF và CORS qua ba kiểu request",
+        "type": "walkthrough",
+        "content_md": "Một website bên ngoài có thể khiến trình duyệt gửi yêu cầu tới ví. **CSRF** xảy ra khi server dựa vào thông tin xác thực được gửi tự động và xử lý một thao tác mà người dùng không chủ ý thực hiện. Để phân tích, trả lời ba câu độc lập.\n\n1. **Request chính có rời trình duyệt không?** Form HTML thông thường có thể submit sang origin khác. Với fetch ở chế độ CORS, một số yêu cầu cần được phép qua preflight trước.\n2. **Cookie có đi theo không?** Xét URL đích, SameSite, chế độ credentials và chính sách trình duyệt. Cookie của ví chỉ đi đến đích phù hợp. Trang ngoài không nhận giá trị cookie đó.\n3. **Script của trang ngoài có được đọc response không?** Chính sách cùng origin hạn chế quyền đọc. CORS cho phép server mở quyền này có chọn lọc.\n\n| Tình huống khác origin | Điều xảy ra khi server không cấp quyền CORS |\n|---|---|\n| Submit form HTML thông thường, điều hướng trang | Có thể gửi trực tiếp. Trang khởi tạo không tự có quyền đọc tài liệu khác origin. |\n| fetch đơn giản, không cần preflight | Request có thể đã tới server. Script bị chặn đọc phản hồi. |\n| fetch POST với Content-Type application/json, chưa có quyền preflight trong cache | Trình duyệt hỏi bằng OPTIONS. Nếu bị từ chối, POST chính không được gửi. |\n\nVí dụ một fetch POST dùng `application/x-www-form-urlencoded` chỉ với các header phù hợp có thể không cần preflight. Nếu nó đem theo cookie hợp lệ và backend xử lý thay đổi trước khi trả response, lỗi CORS phía client không hoàn tác lần ghi đó. Với fetch có credentials, origin được phép đọc phải được chỉ rõ và server cần cho phép credentials. Dấu * không đủ.\n\n### Cách sửa trong ASP.NET Core MVC\n\n```csharp\n[Authorize]\n[HttpPost]\n[ValidateAntiForgeryToken]\npublic IActionResult SavePreferences(PreferencesDto dto)\n{\n    // Chỉ lưu thiết lập của người dùng đã xác thực.\n    return Ok();\n}\n```\n\nỞ form Razor POST, dùng Form Tag Helper để tạo token theo cấu hình MVC. Token trong request phải khớp với ngữ cảnh mà framework kiểm tra. Với SPA dùng cookie, cần cấu hình cách nhận và gửi token phù hợp. Kết hợp SameSite, xác minh Origin khi phù hợp và xác thực lại cho thao tác nhạy cảm. GET chỉ nên đọc dữ liệu. Nếu có XSS cùng origin, mã lạ có thể lợi dụng quyền của trang để thực hiện thao tác dù đã bật chống CSRF.\n\n**Trắc nghiệm cuối chương** · Câu 13–16 trong mục Quiz.",
+        "key_points": [
+          "CSRF có thể thành công khi trang ngoài không hề đọc được phản hồi.",
+          "Xem log server và Network để biết OPTIONS hay request chính đã tới ứng dụng.",
+          "Bearer token do ứng dụng tự gắn thường giảm CSRF truyền thống. Endpoint dùng cookie như refresh vẫn cần đánh giá riêng."
+        ],
+        "question_ids": [
+          "q-sec01-007",
+          "q-sec01-008"
+        ],
+        "quiz_ids": [
+          "qz-sec01-13",
+          "qz-sec01-14",
+          "qz-sec01-15",
+          "qz-sec01-16"
+        ],
+        "diagram_ref": "csrf",
+        "walkthrough": {
+          "send_steps": [
+            {
+              "layer": "Trang ngoài",
+              "action_md": "Khởi tạo một yêu cầu thay đổi thiết lập. Xác định đây là điều hướng form hay fetch."
+            },
+            {
+              "layer": "Trình duyệt",
+              "action_md": "Xét preflight nếu cần. Trước khi gửi request chính, xét cookie theo URL đích và chính sách gửi."
+            }
+          ],
+          "in_transit_md": "Nếu đủ điều kiện, thông tin phiên đi theo request trực tiếp tới ví. Website bên ngoài không nhận cookie của ví.",
+          "receive_steps": [
+            {
+              "layer": "Backend",
+              "action_md": "Kiểm tra session, token chống CSRF và quyền trước khi ghi dữ liệu."
+            },
+            {
+              "layer": "Trình duyệt",
+              "action_md": "Với fetch, chỉ chia sẻ response cho JavaScript khác origin khi CORS cho phép."
+            }
+          ],
+          "what_changes": [
+            {
+              "field": "SameSite",
+              "behavior": "Chi phối điều kiện gửi cookie theo ngữ cảnh site."
+            },
+            {
+              "field": "Preflight",
+              "behavior": "Có thể ngăn request chính nếu trình duyệt phải xin phép trước."
+            },
+            {
+              "field": "Antiforgery",
+              "behavior": "Có thể chặn thao tác ở server dù phiên đăng nhập hợp lệ."
+            }
+          ]
+        }
+      },
+      {
+        "id": "s5-ssrf",
+        "order": 5,
+        "title": "Chương 5. SSRF và quyền kết nối của backend",
+        "type": "theory",
+        "content_md": "Ví cho phép nhập ảnh đại diện. **Trình duyệt gửi yêu cầu nhập ảnh đến API**, sau đó **backend mở một kết nối khác để tải ảnh**. Nếu người dùng điều khiển đích của kết nối thứ hai ngoài phạm vi dự kiến, đây là nguy cơ Server-Side Request Forgery.\n\nHãy xem vùng mạng mà dịch vụ ảnh có thể truy cập. Một dịch vụ báo cáo chỉ mở trong mạng riêng vẫn có thể nhận kết nối từ backend. Với SSRF có phản hồi trực tiếp, dữ liệu từ đích có thể bị trả về cho người gọi. Với Blind SSRF, người gọi không trực tiếp thấy nội dung đó nhưng kết nối vẫn có thể phát sinh.\n\n**Thiết kế cho kho ảnh cố định.** Cho phép chọn mã ảnh đã được cấp quyền. Ứng dụng tự dựng URL từ host cố định, thay vì giao toàn bộ đích tải cho client.\n\n```csharp\nstatic Uri AvatarUri(Guid imageId) =>\n    new Uri($\"https://images.example/avatars/{imageId:D}\");\n\nvar handler = new HttpClientHandler {\n    AllowAutoRedirect = false\n};\n```\n\nĐây là hai thành phần minh họa. Khi tích hợp, cấu hình handler cho HttpClient thật sự sử dụng, kiểm tra quyền trên mã ảnh, giới hạn thời gian và dung lượng. Nếu cần hỗ trợ nhiều nguồn, kiểm tra giao thức, host, port, địa chỉ thực tế khi kết nối và mọi đích chuyển hướng. Dùng quy tắc mạng để giới hạn kết nối đi ra.\n\n**Trắc nghiệm cuối chương** · Câu 17–20 trong mục Quiz.",
+        "key_points": [
+          "HTTPS mô tả kết nối được bảo vệ, không xác nhận đích đó được nghiệp vụ cho phép.",
+          "CORS là cơ chế của trình duyệt. HttpClient phía server cần chính sách riêng.",
+          "Mỗi dịch vụ nội bộ vẫn phải xác thực và kiểm tra quyền."
+        ],
+        "question_ids": [
+          "q-sec01-009",
+          "q-sec01-010"
+        ],
+        "quiz_ids": [
+          "qz-sec01-17",
+          "qz-sec01-18",
+          "qz-sec01-19",
+          "qz-sec01-20"
+        ]
+      },
+      {
+        "id": "s6-gateway",
+        "order": 6,
+        "title": "Chương 6. Gateway, JWT và giới hạn tần suất",
+        "type": "theory",
+        "content_md": "Gateway xác minh token và chặn sớm một số yêu cầu không hợp lệ. Payment Service có ngữ cảnh nghiệp vụ để quyết định người gọi có được xem giao dịch cụ thể hay không.\n\n**Đọc một JWT đã ký.** Dạng JWS compact thường có ba phần `header.payload.signature`. Việc giải mã cách biểu diễn để đọc payload không xác minh nguồn gốc. Với access token, dùng middleware đã cấu hình khóa, thuật toán được phép và quy tắc xác minh của nhà phát hành.\n\n| Claim | Câu hỏi |\n|---|---|\n| iss | Có đúng bên phát hành tin cậy? |\n| aud | Token có dành cho API đang nhận? |\n| exp, nbf | Đã hết hạn hoặc chưa đến lúc có hiệu lực? |\n| sub | Chủ thể là ai trong phạm vi issuer này? |\n| scope hoặc role | Có quyền chung nào, và còn thiếu điều kiện gì trên tài nguyên? |\n\nNếu gateway dùng header nội bộ như `X-User-Id`, hãy loại giá trị client tự khai, tạo lại sau xác thực, xác minh nguồn chuyển tiếp và chặn đường trực tiếp không tin cậy. Có thể xác thực giữa các service bằng mTLS. Tránh đặt bí mật trong payload JWT chỉ được ký.\n\n**Rate limiting.** Fixed window đếm theo khung thời gian cố định. Sliding window tính theo cửa sổ dịch chuyển. Token bucket tích lũy quyền gửi để cho phép một đợt ngắn. Leaky bucket dạng hàng đợi điều tiết đầu ra. API có thể dùng 429 khi vượt hạn mức. Nếu giới hạn áp dụng cho toàn cụm, cần phối hợp trạng thái giữa các instance hoặc đặt chính sách tập trung.\n\n**Trắc nghiệm cuối chương** · Câu 21–24 trong mục Quiz.",
+        "key_points": [
+          "Phân biệt xác minh token, quyền gọi endpoint và quyền trên một bản ghi.",
+          "JWT của dịch vụ khác có chữ ký hợp lệ vẫn có thể sai audience.",
+          "Mười bộ đếm cục bộ không mặc nhiên tạo thành một hạn mức dùng chung."
+        ],
+        "question_ids": [
+          "q-sec01-011",
+          "q-sec01-012"
+        ],
+        "quiz_ids": [
+          "qz-sec01-21",
+          "qz-sec01-22",
+          "qz-sec01-23",
+          "qz-sec01-24"
+        ]
+      },
+      {
+        "id": "s7-authorization",
+        "order": 7,
+        "title": "Chương 7. Phân quyền theo đối tượng và thuộc tính",
+        "type": "theory",
+        "content_md": "An và Bình cùng có quyền mở trang lịch sử. Giao dịch 101 thuộc An, giao dịch 102 thuộc Bình. Nếu API chỉ tìm theo ID, người gọi có thể được trả bản ghi của người khác. Đây là **BOLA** (Broken Object Level Authorization). IDOR là trường hợp thường gặp khi tham chiếu do người dùng cung cấp dẫn đến tài nguyên chưa được kiểm tra quyền.\n\nVí dụ rút gọn với EF Core cho ví cá nhân. `userId` lấy từ danh tính đã xác thực.\n\n```csharp\nvar tx = await db.Transactions\n    .Where(t => t.Id == id && t.UserId == userId)\n    .Select(t => new { t.Id, t.Amount, t.CreatedAt })\n    .SingleOrDefaultAsync();\n\nif (tx is null) return NotFound();\nreturn Ok(tx);\n```\n\nĐiều kiện Where thu hẹp phạm vi bản ghi. Select thu hẹp phạm vi trường được trả. Với ví chung, dùng quan hệ thành viên và quyền trên ví. Với hệ thống nhiều tenant, phải kiểm tra phạm vi tổ chức được cấp quyền.\n\n**Mass assignment** là cho phép ghi thuộc tính ngoài ý muốn. Dùng DTO đầu vào chỉ chứa trường được phép sửa, rồi ánh xạ rõ từng trường. **Trả thừa dữ liệu** là gửi ra các thuộc tính mà người dùng không cần hoặc không được phép xem. Ẩn cột trong React không thu hồi JSON đã gửi.\n\n**Path traversal** có thể xảy ra khi đường dẫn do client cung cấp làm ứng dụng truy cập ra ngoài vùng tệp cho phép. Với sao kê, dùng ID do server quản lý, kiểm tra quyền lúc tải, giới hạn thư mục và quyền hệ điều hành.\n\n**Trắc nghiệm cuối chương** · Câu 25–28 trong mục Quiz.",
+        "key_points": [
+          "UUID làm khó đoán ID nhưng không quyết định quyền.",
+          "Kiểm tra cả quyền đọc, quyền ghi và quyền tải bản xuất.",
+          "401 thường gắn với thiếu thông tin xác thực hợp lệ. 403 thường là từ chối quyền. Một số API dùng 404 để hạn chế tiết lộ tài nguyên."
+        ],
+        "question_ids": [
+          "q-sec01-013",
+          "q-sec01-014"
+        ],
+        "quiz_ids": [
+          "qz-sec01-25",
+          "qz-sec01-26",
+          "qz-sec01-27",
+          "qz-sec01-28"
+        ]
+      },
+      {
+        "id": "s8-injection",
+        "order": 8,
+        "title": "Chương 8. SQL Injection, NoSQL Injection và lệnh hệ điều hành",
+        "type": "theory",
+        "content_md": "Người nhận có tên hợp lệ là `O'Brien`. Tìm theo tên này làm hệ thống báo lỗi cú pháp. Đây là dấu hiệu nên xem lại cách dựng truy vấn. Chưa đủ cơ sở để kết luận có người tấn công.\n\n**SQL Injection** có thể xuất hiện khi ứng dụng ghép dữ liệu vào cú pháp SQL. Với Npgsql, tách giá trị khỏi cấu trúc truy vấn và giới hạn cả phạm vi chủ sở hữu.\n\n```csharp\nconst string sql = \"\"\"\n    SELECT id, display_name FROM recipients\n    WHERE owner_id = @owner AND display_name = @name\n    \"\"\";\nawait using var cmd = new NpgsqlCommand(sql, connection);\ncmd.Parameters.AddWithValue(\"owner\", authenticatedUserId);\ncmd.Parameters.AddWithValue(\"name\", name);\n```\n\nTham số bảo vệ vị trí giá trị. Điều kiện owner bảo vệ phạm vi dữ liệu. EF Core thường tham số hóa biến trong biểu thức LINQ. Khi tự viết SQL thô, cần xem lại cách truyền tham số. Với tên cột hoặc chiều sắp xếp, ánh xạ lựa chọn hợp lệ sang biểu thức cố định như `OrderBy(t => t.CreatedAt)`.\n\n**Các dạng cần nhận biết.** Error-based liên quan thông tin lộ qua lỗi. Union-based liên quan kết quả được kết hợp ngoài dự kiến. Blind có thể biểu hiện qua khác biệt kết quả hoặc thời gian. Second-order xảy ra khi dữ liệu đã lưu được ghép thiếu an toàn ở lần xử lý sau.\n\n**NoSQL Injection** có thể xuất hiện khi server nhận nguyên cấu trúc bộ lọc của client. Kiểm tra kiểu, trường và toán tử rồi dựng bộ lọc tại server. Với **Command Injection**, điểm diễn giải là shell hoặc trình xử lý lệnh. Ưu tiên API thư viện. Nếu phải dùng chương trình ngoài, cố định chương trình và kiểm tra từng đối số.\n\n**Trắc nghiệm cuối chương** · Câu 29–32 trong mục Quiz.",
+        "key_points": [
+          "Câu hỏi chung là thành phần nào đang diễn giải dữ liệu thành chỉ thị.",
+          "Không loại bỏ dấu nháy một cách máy móc vì tên hợp lệ có thể chứa nó.",
+          "Vai trò DB chỉ nên có các quyền cần cho nghiệp vụ."
+        ],
+        "question_ids": [
+          "q-sec01-015",
+          "q-sec01-016"
+        ],
+        "quiz_ids": [
+          "qz-sec01-29",
+          "qz-sec01-30",
+          "qz-sec01-31",
+          "qz-sec01-32"
+        ]
+      },
+      {
+        "id": "s9-data",
+        "order": 9,
+        "title": "Chương 9. Cache, log, bí mật và bản sao lưu",
+        "type": "theory",
+        "content_md": "An mở hồ sơ. Sau đó Bình vào cùng màn hình và thấy dữ liệu của An. Nếu request của Bình không tới service, kiểm tra CDN hoặc gateway. Nếu tới service nhưng không truy vấn DB, xem cache ứng dụng. Nếu có query, kiểm tra điều kiện quyền và nguồn danh tính. Đây là các giả thuyết cần xác minh qua trace.\n\n```csharp\nvar key = $\"tenant:{tenantId}:user:{userId}:profile\";\n```\n\nDùng ID từ ngữ cảnh đã xác thực. Xét thêm phạm vi quyền và phiên bản dữ liệu nếu chúng thay đổi nội dung phản hồi. Kiểm tra quyền trước khi trả cache hit và xử lý vô hiệu hóa khi quyền thay đổi. **Cache leakage** là rò rỉ do tái sử dụng sai phạm vi. **Cache poisoning** là đưa nội dung sai vào cache để nó được phục vụ lại.\n\n| HTTP Cache-Control | Ý nghĩa |\n|---|---|\n| no-store | Yêu cầu cache không lưu phản hồi này. |\n| private | Cache dùng chung không được lưu. Cache riêng có thể lưu. |\n| no-cache | Có thể lưu nhưng phải xác minh trước khi tái sử dụng. |\n\nCác header HTTP không tự thay đổi cache key trong Redis hay MemoryCache. Khi đã lộ dữ liệu, cần xử lý cả bản cache cũ.\n\n**Log, secret và backup.** Ghi mã tương quan, mẫu route, thời gian và trạng thái. Không ghi token, OTP, cookie phiên hoặc mật khẩu. Nếu secret đã lộ, thu hồi hoặc xoay khóa và kiểm tra lịch sử sử dụng. Dùng kho bí mật như Azure Key Vault và danh tính dịch vụ phù hợp. Tách quyền DB theo dịch vụ, hạn chế quyền đọc bản sao lưu, mã hóa và thử khôi phục có kiểm soát.\n\n**Trắc nghiệm cuối chương** · Câu 33–36 trong mục Quiz.",
+        "key_points": [
+          "Profile của hai người dùng có thể cùng URL nhưng khác phạm vi dữ liệu.",
+          "Backup và log có quyền truy cập độc lập với DB chính.",
+          "Xóa secret khỏi code mới không làm giá trị cũ tự hết hiệu lực."
+        ],
+        "question_ids": [
+          "q-sec01-017",
+          "q-sec01-018"
+        ],
+        "quiz_ids": [
+          "qz-sec01-33",
+          "qz-sec01-34",
+          "qz-sec01-35",
+          "qz-sec01-36"
+        ]
+      },
+      {
+        "id": "s10-queue",
+        "order": 10,
+        "title": "Chương 10. Hàng đợi, Outbox và xử lý sự kiện trùng",
+        "type": "theory",
+        "content_md": "Ví ghi nhận một khoản tiền rồi phát sự kiện cho dịch vụ điểm thưởng. Nếu ghi DB và gửi message là hai thao tác rời, ứng dụng có thể dừng giữa hai bước.\n\n1. **Producer** ghi thay đổi nghiệp vụ và dòng Outbox trong cùng transaction của DB.\n2. **Relay** đọc dòng đã commit và phát sự kiện lên broker. Nếu relay dừng sau khi phát nhưng trước khi ghi nhận đã gửi, lần thử lại có thể phát trùng.\n3. **Consumer** kiểm tra event ID. Với một DB giao dịch, có thể ghi dấu xử lý và cập nhật điểm trong cùng transaction. Chỉ cộng điểm khi tạo dấu mới thành công, rồi xác nhận message sau commit.\n\n```sql\nCREATE TABLE processed_events (\n    consumer_name text NOT NULL,\n    event_id uuid NOT NULL,\n    PRIMARY KEY (consumer_name, event_id)\n);\n```\n\nKhóa duy nhất giúp hai tiến trình cùng consumer không cùng nhận một sự kiện là mới. Khi có nhiều consumer nghiệp vụ độc lập, mỗi consumer có thể cần xử lý một lần. Nếu tác động nằm ở dịch vụ ngoài DB, cần thêm cơ chế phối hợp như idempotency key được bên nhận hỗ trợ.\n\n**Bảo vệ message.** Xác thực producer và consumer, phân quyền đọc và ghi theo topic hoặc queue, mã hóa đường truyền và giới hạn nội dung sự kiện. Phát lại có chủ ý và giao trùng do retry có thể tạo hậu quả giống nhau. Chống trùng không thay thế xác minh nguồn và kiểm soát quyền.\n\n**Trắc nghiệm cuối chương** · Câu 37–40 trong mục Quiz.",
+        "key_points": [
+          "Outbox lưu thay đổi và ý định phát sự kiện một cách nguyên tử.",
+          "Idempotency giúp nhiều lần nhận cùng thao tác chỉ tạo hiệu ứng mong muốn một lần.",
+          "Chỉ xác nhận đã xử lý khi thay đổi cần thiết đã bền vững."
+        ],
+        "question_ids": [
+          "q-sec01-019",
+          "q-sec01-020"
+        ],
+        "quiz_ids": [
+          "qz-sec01-37",
+          "qz-sec01-38",
+          "qz-sec01-39",
+          "qz-sec01-40"
+        ]
+      },
+      {
+        "id": "s11-tong-ket",
+        "order": 11,
+        "title": "Tổng kết bài và đề tự kiểm tra",
+        "type": "theory",
+        "content_md": "### Nhìn vào hành động để gọi đúng tên lỗi\n\n| Dấu hiệu | Nơi cần xem | Cách kiểm chứng bản sửa |\n|---|---|---|\n| Ghi chú bị hiểu thành mã trên trang người nhận | XSS ở bước hiển thị | Ghi chú thuần văn bản được hiển thị đúng từng ký tự. |\n| Phiên hợp lệ thực hiện thay đổi ngoài ý muốn từ trang khác | CSRF ở bước xác minh request | Yêu cầu thiếu bằng chứng chống giả mạo bị từ chối và DB không đổi. |\n| Dịch vụ ảnh kết nối ngoài phạm vi cần thiết | SSRF ở bước chọn đích | Đích không được phép bị từ chối trước khi kết nối, kể cả sau chuyển hướng. |\n| Người đăng nhập thấy hồ sơ người khác | Phân quyền hoặc cache | Dùng hai danh tính kiểm tra cả cache rỗng lẫn cache đã có dữ liệu. |\n| Ký tự trong tên làm thay đổi cú pháp truy vấn | Injection | Tên hợp lệ được giữ nguyên và tìm đúng trong phạm vi quyền. |\n| Một giao dịch được ghi nhận nhiều lần | Xử lý message trùng | Giao lại cùng event ID vẫn chỉ tạo một hiệu ứng. |\n\n### Cách trả lời khi phỏng vấn\n\nNêu tài sản cần bảo vệ, chỉ ra thành phần ra quyết định, đề xuất cách sửa và kết thúc bằng một phép thử. Ví dụ, nếu An thấy số dư của Bình, trước tiên kiểm tra trace để biết response đến từ cache hay service. Nếu request đã tới service, kiểm tra nguồn user ID và điều kiện quyền trong truy vấn. Sau khi sửa, chạy lại với hai phiên độc lập theo cả hai thứ tự.\n\n### Tự đánh giá\n\nLàm 10 câu cuối trước khi xem giải thích. Nếu còn nhầm giữa việc gửi request và đọc response, quay lại chương 3–4. Nếu nhầm quyền mạng với quyền người dùng, xem chương 5–7. Nếu nhầm lỗi truy vấn, cache và sự kiện trùng, xem chương 8–10.\n\n**Trắc nghiệm tổng hợp** · Câu 41–50 trong mục Quiz.",
+        "key_points": [
+          "XSS chạy trong trang. CSRF lợi dụng thông tin xác thực mà trình duyệt gửi. SSRF lợi dụng kết nối từ server.",
+          "Với mọi sự cố, xác định đích, danh tính, quyền và dữ liệu trả ra.",
+          "Trả lời đủ cả nguyên nhân, biện pháp và kiểm thử hồi quy."
+        ],
+        "question_ids": [
+          "q-sec01-021",
+          "q-sec01-022"
+        ],
+        "quiz_ids": [
+          "qz-sec01-41",
+          "qz-sec01-42",
+          "qz-sec01-43",
+          "qz-sec01-44",
+          "qz-sec01-45",
+          "qz-sec01-46",
+          "qz-sec01-47",
+          "qz-sec01-48",
+          "qz-sec01-49",
+          "qz-sec01-50"
+        ]
+      }
+    ],
+    "summary_table": {
+      "columns": [
+        "Chương",
+        "Phạm vi",
+        "Rủi ro",
+        "Biện pháp chính",
+        "Điểm kiểm tra"
+      ],
+      "rows": [
+        [
+          "1",
+          "Đường truyền",
+          "Nghe lén hoặc sửa dữ liệu",
+          "TLS và xác minh chứng chỉ",
+          "Kiểm tra từng chặng sau gateway"
+        ],
+        [
+          "2",
+          "Frontend",
+          "XSS và clickjacking",
+          "Render đúng ngữ cảnh, kiểm soát nhúng trang",
+          "Kiểm tra điểm dữ liệu đi vào DOM"
+        ],
+        [
+          "3",
+          "Cookie",
+          "Gửi phiên sai ngữ cảnh",
+          "Domain, Path, Secure, SameSite, HttpOnly",
+          "Xét site, origin và cách gửi"
+        ],
+        [
+          "4",
+          "Trình duyệt và API",
+          "CSRF",
+          "Token chống giả mạo, SameSite, xác minh nguồn",
+          "Phân biệt gửi, đính kèm cookie và đọc"
+        ],
+        [
+          "5",
+          "Backend tải URL",
+          "SSRF",
+          "Đích cố định, kiểm tra redirect, giới hạn mạng ra",
+          "Xác định bên mở kết nối thứ hai"
+        ],
+        [
+          "6",
+          "Gateway",
+          "Token sai đích, header giả",
+          "Xác minh JWT và nguồn chuyển tiếp",
+          "Kiểm tra iss, aud, exp, nbf"
+        ],
+        [
+          "7",
+          "API và tệp",
+          "BOLA, ghi hoặc đọc thừa trường",
+          "Phạm vi truy vấn, DTO, kiểm tra tệp",
+          "Thử hai tài khoản có cùng vai trò"
+        ],
+        [
+          "8",
+          "Backend và DB",
+          "SQL, NoSQL, Command Injection",
+          "Tham số và danh sách cho phép",
+          "Xác định bộ xử lý cú pháp"
+        ],
+        [
+          "9",
+          "Cache và vận hành",
+          "Lộ dữ liệu qua bản sao",
+          "Tách key, tối thiểu quyền, lọc log",
+          "Theo dấu cache hit và quyền đọc"
+        ],
+        [
+          "10",
+          "Message broker",
+          "Đọc trái phép hoặc xử lý trùng",
+          "ACL, Outbox, idempotency",
+          "Mô phỏng lỗi sau commit, trước ACK"
+        ]
+      ],
+      "footnote": "Một lỗi có thể liên quan đến nhiều tầng. Hãy xác định nơi kết nối được tạo, nơi quyết định quyền và nơi trả dữ liệu."
+    },
+    "mnemonics": [
+      {
+        "purpose": "Phân biệt XSS, CSRF, SSRF",
+        "text": "Mã chạy ở đâu? Phiên của ai? Máy nào mở kết nối?",
+        "mapping": "XSS → trình duyệt chạy mã. CSRF → trình duyệt gửi phiên. SSRF → server mở kết nối."
+      },
+      {
+        "purpose": "Đọc một tình huống CORS",
+        "text": "Gửi – Kèm – Đọc",
+        "mapping": "Request chính có gửi không? Cookie có kèm không? Script có đọc được response không?"
+      }
+    ],
+    "header_sizes": [],
+    "diagrams": {
+      "csrf": {
+        "description": "Một fetch đơn giản khác site, kèm cookie hợp lệ trong tình huống giả định. Server cần kiểm tra trước khi ghi.",
+        "rows": [
+          {
+            "layer": "Trang ngoài",
+            "pdu": "Khởi tạo",
+            "blocks": [
+              {
+                "label": "Đích là ví",
+                "role": "header"
+              },
+              {
+                "label": "Yêu cầu đổi thiết lập",
+                "role": "data"
+              }
+            ]
+          },
+          {
+            "layer": "Trình duyệt",
+            "pdu": "Gửi",
+            "blocks": [
+              {
+                "label": "Chính sách cookie",
+                "role": "header"
+              },
+              {
+                "label": "Cookie tới ví nếu đủ điều kiện",
+                "role": "data"
+              }
+            ]
+          },
+          {
+            "layer": "API ví",
+            "pdu": "Kiểm tra",
+            "blocks": [
+              {
+                "label": "Phiên và quyền",
+                "role": "header"
+              },
+              {
+                "label": "Kiểm tra CSRF trước khi ghi",
+                "role": "data"
+              }
+            ]
+          },
+          {
+            "layer": "Trình duyệt",
+            "pdu": "Phản hồi",
+            "blocks": [
+              {
+                "label": "CORS",
+                "role": "header"
+              },
+              {
+                "label": "Quyết định chia sẻ với script",
+                "role": "data"
+              }
+            ]
+          }
+        ],
+        "legend": {
+          "header": "Điều kiện cần xét",
+          "data": "Hành vi tại bước này"
+        }
+      }
+    },
+    "questions": [
+      {
+        "id": "q-sec01-001",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "cia",
+          "tls",
+          "network"
+        ],
+        "question": "HTTPS bảo vệ đến đâu khi TLS kết thúc tại gateway?",
+        "answer_short": "Đến điểm kết thúc của kết nối TLS đó.",
+        "answer_md": "TLS phía trình duyệt bảo vệ chặng đến gateway. Chặng gateway → service cần chính sách bảo vệ riêng. Cả hai đầu vẫn phải xử lý dữ liệu đúng quyền.",
+        "follow_ups": [
+          "Ai có thể đọc dữ liệu sau khi gateway giải mã?"
+        ]
+      },
+      {
+        "id": "q-sec01-002",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "easy",
+        "tags": [
+          "cia",
+          "tls",
+          "network"
+        ],
+        "question": "Một báo cáo có đủ dữ liệu nhưng thuộc về khách hàng khác. Mục tiêu CIA nào bị vi phạm trực tiếp?",
+        "answer_short": "Tính bí mật.",
+        "answer_md": "Việc trả thông tin cho sai người đã làm lộ dữ liệu, dù không có bản ghi nào bị sửa. Hãy kiểm tra phân quyền, cache và đường tải file.",
+        "follow_ups": [
+          "Nếu số tiền bị sửa thì mục tiêu nào bị ảnh hưởng?"
+        ]
+      },
+      {
+        "id": "q-sec01-003",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "xss",
+          "dom",
+          "clickjacking"
+        ],
+        "question": "Vì sao có thể xảy ra XSS khi backend chỉ trả JSON?",
+        "answer_short": "JavaScript phía client có thể render một trường JSON như HTML.",
+        "answer_md": "Theo dấu dữ liệu từ API đến nơi hiển thị. Trường ghi chú có thể hợp lệ trong JSON nhưng bị diễn giải sai khi đưa vào DOM. Dùng textContent nếu chỉ cần văn bản.",
+        "follow_ups": [
+          "Nếu ghi chú cần in đậm và gạch đầu dòng thì chọn cách nào?"
+        ]
+      },
+      {
+        "id": "q-sec01-004",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "medium",
+        "tags": [
+          "xss",
+          "dom",
+          "clickjacking"
+        ],
+        "question": "Có thể đồng thời là Stored XSS và DOM-based XSS không?",
+        "answer_short": "Có. Hai thuật ngữ mô tả hai khía cạnh khác nhau.",
+        "answer_md": "Nội dung nguy hiểm có thể được lưu ở DB rồi render thiếu an toàn bởi JavaScript trên trình duyệt người xem.",
+        "follow_ups": [
+          "Đâu là nơi nên sửa nếu API trả dữ liệu thuần?"
+        ]
+      },
+      {
+        "id": "q-sec01-005",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "easy",
+        "tags": [
+          "cookie",
+          "session",
+          "samesite"
+        ],
+        "question": "Tại sao ở trang tin mà vẫn mở được ngân hàng với phiên đã đăng nhập?",
+        "answer_short": "Trình duyệt chọn cookie theo đích nhận và điều kiện gửi.",
+        "answer_md": "Khi mở liên kết GET ở trang chính, cookie ngân hàng ghi rõ Lax có thể đi đến ngân hàng. Trang tin không cần đọc được cookie đó.",
+        "follow_ups": [
+          "Nếu ngân hàng đặt Strict thì request đầu tiên thay đổi thế nào?"
+        ]
+      },
+      {
+        "id": "q-sec01-006",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "hard",
+        "tags": [
+          "cookie",
+          "session",
+          "samesite"
+        ],
+        "question": "Hai subdomain HTTPS cùng miền đăng ký có tự chia sẻ cookie và quyền đọc response không?",
+        "answer_short": "Không thể kết luận chỉ từ việc chúng cùng site.",
+        "answer_md": "Kiểm tra Domain hoặc host-only, Path và credentials để biết cookie nào đi theo. JavaScript ở origin khác vẫn phải tuân theo chính sách đọc response của trình duyệt.",
+        "follow_ups": [
+          "Cùng host nhưng khác port thì origin có đổi không?"
+        ]
+      },
+      {
+        "id": "q-sec01-007",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "hard",
+        "tags": [
+          "csrf",
+          "cors",
+          "preflight"
+        ],
+        "question": "Tại sao CORS báo lỗi mà cơ sở dữ liệu vẫn đổi?",
+        "answer_short": "Request đơn giản có thể tới server trước khi trình duyệt chặn quyền đọc.",
+        "answer_md": "Kiểm tra đường gọi. Nếu POST đã tới service và transaction đã commit, CORS không hoàn tác dữ liệu. Nếu preflight bị từ chối thì cần tìm request khác gây thay đổi.",
+        "follow_ups": [
+          "Dấu hiệu nào trong log phân biệt được hai trường hợp?"
+        ]
+      },
+      {
+        "id": "q-sec01-008",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "csrf",
+          "cors",
+          "preflight"
+        ],
+        "question": "Vì sao GET không nên dùng để chuyển tiền?",
+        "answer_short": "Điều hướng GET có thể gửi cookie Lax và bị kích hoạt ngoài ý muốn.",
+        "answer_md": "GET có ngữ nghĩa đọc an toàn. Để thay đổi trạng thái, chọn đúng phương thức, kiểm tra quyền, chống CSRF khi dùng cookie và xác nhận giao dịch nếu cần. Chỉ đổi sang POST vẫn chưa đủ.",
+        "follow_ups": [
+          "Một trình duyệt tải trước liên kết có thể gây hậu quả gì?"
+        ]
+      },
+      {
+        "id": "q-sec01-009",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "easy",
+        "tags": [
+          "ssrf",
+          "httpclient",
+          "egress"
+        ],
+        "question": "CSRF và SSRF cùng có cụm Request Forgery. Làm sao phân biệt nhanh?",
+        "answer_short": "Tìm bên gửi request bị lợi dụng.",
+        "answer_md": "CSRF thường dựa vào phiên do trình duyệt gửi. SSRF dựa vào kết nối do server mở tới đích chịu ảnh hưởng của dữ liệu đầu vào.",
+        "follow_ups": [
+          "Cơ chế nào có thể kiểm soát đích của HttpClient?"
+        ]
+      },
+      {
+        "id": "q-sec01-010",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "hard",
+        "tags": [
+          "ssrf",
+          "httpclient",
+          "egress"
+        ],
+        "question": "Dịch vụ chỉ trả thông báo “Đã nhận yêu cầu tải ảnh”. Đã loại trừ SSRF chưa?",
+        "answer_short": "Chưa. Hãy xét cả tác vụ chạy nền.",
+        "answer_md": "Một worker có thể tải URL sau khi API trả kết quả. Đánh giá chính sách kết nối, redirect và quyền mạng của worker thực hiện lệnh tải.",
+        "follow_ups": [
+          "Điều gì cần ghi log để kiểm tra đích mà không ghi token trong URL?"
+        ]
+      },
+      {
+        "id": "q-sec01-011",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "jwt",
+          "gateway",
+          "rate-limit"
+        ],
+        "question": "Gateway đã kiểm tra JWT. Service còn phải làm gì?",
+        "answer_short": "Xác nhận ngữ cảnh danh tính đáng tin cậy và kiểm tra quyền nghiệp vụ.",
+        "answer_md": "Một người có quyền xem giao dịch của mình vẫn không có quyền xem mọi giao dịch. Service có thể kiểm tra quyền qua quan hệ giữa chủ thể, ví và giao dịch.",
+        "follow_ups": [
+          "Nếu chỉ tin X-User-Id thì cần bảo vệ đường vào ra sao?"
+        ]
+      },
+      {
+        "id": "q-sec01-012",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "hard",
+        "tags": [
+          "jwt",
+          "gateway",
+          "rate-limit"
+        ],
+        "question": "Vì sao hạn mức 5 lần mỗi phút có thể không được giữ khi chạy 10 instance?",
+        "answer_short": "Mỗi instance có thể giữ bộ đếm độc lập.",
+        "answer_md": "Trước hết xác định hạn mức theo tài khoản, thiết bị hay địa chỉ mạng và theo instance hay toàn cụm. Với hạn mức chung, cần điều phối cập nhật bộ đếm hoặc thực thi tại gateway dùng chung.",
+        "follow_ups": [
+          "Khi nào token bucket phù hợp hơn fixed window?"
+        ]
+      },
+      {
+        "id": "q-sec01-013",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "medium",
+        "tags": [
+          "idor",
+          "bola",
+          "dto",
+          "authorization"
+        ],
+        "question": "Vì sao đã dùng truy vấn tham số mà vẫn đọc nhầm giao dịch?",
+        "answer_short": "Câu truy vấn hợp lệ về cú pháp có thể thiếu điều kiện quyền.",
+        "answer_md": "Tham số hóa ngăn giá trị thay đổi cấu trúc truy vấn. Hãy thêm điều kiện theo chủ thể đã xác thực hoặc tập ví người đó được phép xem.",
+        "follow_ups": [
+          "Cần thử những trường hợp nào với tài khoản A và B?"
+        ]
+      },
+      {
+        "id": "q-sec01-014",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "idor",
+          "bola",
+          "dto",
+          "authorization"
+        ],
+        "question": "Đầu vào và đầu ra của endpoint sửa hồ sơ nên khác nhau thế nào?",
+        "answer_short": "Dùng danh sách trường được phép ghi và được phép đọc riêng.",
+        "answer_md": "Người dùng có thể xem ngày tham gia nhưng không sửa được trường này. Role và Balance phải thuộc các luồng nghiệp vụ có phân quyền riêng.",
+        "follow_ups": [
+          "Nếu dùng chung Entity cho cả hai chiều thì rủi ro gì?"
+        ]
+      },
+      {
+        "id": "q-sec01-015",
+        "source": "lesson",
+        "type": "trick",
+        "difficulty": "medium",
+        "tags": [
+          "sql-injection",
+          "nosql",
+          "ef-core",
+          "command-injection"
+        ],
+        "question": "Tại sao tham số hóa vẫn chưa giải quyết tên cột sắp xếp động?",
+        "answer_short": "Tham số thông thường biểu diễn giá trị, tên cột thuộc cấu trúc câu lệnh.",
+        "answer_md": "Ánh xạ từng trường cho phép sang biểu thức sắp xếp định sẵn, đồng thời giới hạn chiều sắp xếp. Từ chối trường không hỗ trợ.",
+        "follow_ups": [
+          "Khi dùng LINQ, có thể chọn biểu thức OrderBy như thế nào?"
+        ]
+      },
+      {
+        "id": "q-sec01-016",
+        "source": "lesson",
+        "type": "concept",
+        "difficulty": "medium",
+        "tags": [
+          "sql-injection",
+          "nosql",
+          "ef-core",
+          "command-injection"
+        ],
+        "question": "Nếu đổi từ PostgreSQL sang MongoDB thì còn nguy cơ injection nào?",
+        "answer_short": "Có thể có NoSQL Injection qua cấu trúc điều kiện truy vấn.",
+        "answer_md": "Tránh giao toàn quyền định hình bộ lọc cho client. Xác minh kiểu dữ liệu, xây bộ lọc rõ ràng và luôn áp dụng điều kiện phân quyền.",
+        "follow_ups": [
+          "Nếu người dùng truyền object thay cho chuỗi thì API cần làm gì?"
+        ]
+      },
+      {
+        "id": "q-sec01-017",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "hard",
+        "tags": [
+          "cache",
+          "logging",
+          "secrets",
+          "database"
+        ],
+        "question": "Cách khoanh vùng sự cố hai tài khoản cùng thấy một hồ sơ?",
+        "answer_short": "Đối chiếu trace qua từng cache, service và DB.",
+        "answer_md": "Dùng hai tài khoản thử nghiệm cùng vai trò. Kiểm tra từ cache rỗng đến khi đã có dữ liệu. Đổi thứ tự người truy cập và xem nơi request dừng lại.",
+        "follow_ups": [
+          "Đã sửa cache key thì xử lý bản cache cũ ra sao?"
+        ]
+      },
+      {
+        "id": "q-sec01-018",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "cache",
+          "logging",
+          "secrets",
+          "database"
+        ],
+        "question": "Khi biết connection string có mật khẩu từng xuất hiện trong log, nên xử lý thế nào?",
+        "answer_short": "Hạn chế việc lộ tiếp, thay thông tin xác thực và đánh giá truy cập.",
+        "answer_md": "Phối hợp xoay hoặc thu hồi bí mật, cập nhật dịch vụ sử dụng, giới hạn quyền xem log và rà soát khoảng thời gian phơi lộ. Sửa nguồn ghi log để tránh lặp lại.",
+        "follow_ups": [
+          "Dùng mã tương quan thay cho body đầy đủ đem lại lợi ích gì?"
+        ]
+      },
+      {
+        "id": "q-sec01-019",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "queue",
+          "outbox",
+          "idempotency"
+        ],
+        "question": "Relay báo gửi thành công nhưng dừng trước khi đánh dấu dòng Outbox. Điều gì có thể xảy ra?",
+        "answer_short": "Cùng một sự kiện có thể được phát thêm lần nữa.",
+        "answer_md": "Dòng chưa được đánh dấu vẫn đủ điều kiện gửi. Giữ nguyên event ID qua các lần phát và bảo đảm consumer xử lý lặp an toàn.",
+        "follow_ups": [
+          "Nếu relay đổi ID sau mỗi lần retry thì còn nhận ra message cũ không?"
+        ]
+      },
+      {
+        "id": "q-sec01-020",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "hard",
+        "tags": [
+          "queue",
+          "outbox",
+          "idempotency"
+        ],
+        "question": "Vì sao cần ghi dấu xử lý và cộng điểm trong cùng transaction khi dùng một DB?",
+        "answer_short": "Để tránh một thay đổi thành công còn thay đổi kia thất bại.",
+        "answer_md": "Ghi dấu trước rồi dừng có thể làm mất lần cộng điểm. Cộng trước rồi dừng có thể gây cộng trùng. Cùng transaction và khóa duy nhất giúp kiểm soát cả hai.",
+        "follow_ups": [
+          "Nếu tác động là gọi API bên thứ ba thì cần bổ sung điều gì?"
+        ]
+      },
+      {
+        "id": "q-sec01-021",
+        "source": "lesson",
+        "type": "scenario",
+        "difficulty": "medium",
+        "tags": [
+          "review",
+          "interview"
+        ],
+        "question": "Trong 45 giây, phân biệt XSS, CSRF và SSRF bằng tính năng của ví.",
+        "answer_short": "Ghi chú chạy như mã ở trình duyệt là XSS. Trình duyệt gửi thao tác ngoài ý muốn bằng phiên là CSRF. Server tải sai đích do đầu vào là SSRF.",
+        "answer_md": "Ba biện pháp tương ứng là render an toàn, kiểm tra token chống giả mạo và hạn chế đích kết nối. Phân biệt bằng thành phần có quyền mà kẻ xấu lợi dụng.",
+        "follow_ups": [
+          "Trường hợp nào vẫn nguy hiểm dù người khởi tạo không đọc được phản hồi?"
+        ]
+      },
+      {
+        "id": "q-sec01-022",
+        "source": "lesson",
+        "type": "behavioral",
+        "difficulty": "hard",
+        "tags": [
+          "review",
+          "interview"
+        ],
+        "question": "Bạn sẽ báo cáo thế nào nếu một người dùng nhận sai sao kê?",
+        "answer_short": "Mô tả tác động, hành động cô lập, bằng chứng và cách xác nhận đã sửa.",
+        "answer_md": "Giới hạn truy cập đường gây lộ, lưu dấu vết cần thiết theo quy trình và đánh giá phạm vi ảnh hưởng. Kiểm tra quyền, cache và tệp kết quả. Dùng tài khoản thử độc lập để xác nhận bản sửa.",
+        "follow_ups": [
+          "Bạn tránh đưa dữ liệu cá nhân nào vào log điều tra?"
+        ]
+      }
+    ],
+    "exercises": [
+      {
+        "id": "ex-sec01-01",
+        "prompt": "Hai ô nhận cùng chuỗi `<b>Đã trả</b>`. Một ô dùng innerHTML, một ô dùng textContent. Mô tả kết quả và giới hạn của phép thử.",
+        "answer_md": "Ô đầu hiển thị chữ đậm, ô sau hiển thị nguyên ký tự thẻ. Chỉ có thể kết luận ô đầu phân tích HTML. Muốn bảo vệ ghi chú thuần văn bản, dùng textContent."
+      },
+      {
+        "id": "ex-sec01-02",
+        "prompt": "Log A ghi OPTIONS bị từ chối và không có POST. Log B ghi POST đã commit nhưng frontend báo CORS. Có nên bấm thử lại ngay không?",
+        "answer_md": "A cho thấy POST của lần gọi chưa được gửi. B có nguy cơ tạo thao tác trùng khi thử lại. Kiểm tra mã tương quan, trạng thái giao dịch và cơ chế idempotency trước khi gửi lại."
+      },
+      {
+        "id": "ex-sec01-03",
+        "prompt": "Thiết kế kiểm thử quyền cho giao dịch 101 của An và 102 của Bình.",
+        "answer_md": "Kiểm tra An đọc 101, Bình đọc 102 thành công. Hai lần đọc chéo phải bị từ chối hoặc trả 404 nhất quán, không lộ trường riêng tư. Lặp lại với cache đã có dữ liệu và đường tải sao kê."
+      },
+      {
+        "id": "ex-sec01-04",
+        "prompt": "Bạn cần log lỗi 500 của API ví. Hãy chọn trường nên giữ và trường nên loại.",
+        "answer_md": "Giữ mã tương quan, thời điểm, mẫu route, thời gian xử lý, mã lỗi đã lọc và trạng thái. Loại thông tin xác thực, OTP, chuỗi kết nối, body thô và dữ liệu định danh không cần thiết. Hạn chế quyền xem và thời gian lưu."
+      },
+      {
+        "id": "ex-sec01-05",
+        "prompt": "Một event thưởng 10 điểm được giao ba lần với cùng ID. Hai dịch vụ độc lập đều cần xử lý. Kết quả mong đợi là gì?",
+        "answer_md": "Dịch vụ điểm chỉ cộng 10 điểm. Dịch vụ còn lại thực hiện đúng một hiệu ứng riêng. Dùng phạm vi khóa phù hợp cho từng consumer, giữ ID ổn định và thử lỗi sau commit nhưng trước ACK."
+      },
+      {
+        "id": "ex-sec01-06",
+        "prompt": "Thiết kế ba kiểm thử độc lập cho màn hình ghi chú, form đổi thông tin và dịch vụ tải avatar.",
+        "answer_md": "Dùng ghi chú chứa thẻ định dạng vô hại, kiểm tra trang hiển thị văn bản thuần. Với phiên thử nghiệm hợp lệ, form thiếu token phải bị từ chối và dữ liệu không đổi. Với bộ tải ảnh giả lập, địa chỉ ngoài phạm vi phải bị từ chối mà không phát sinh kết nối đến đích đó."
+      }
+    ],
+    "quiz": [
+      {
+        "id": "qz-sec01-01",
+        "prompt": "Một bản sao kê được gửi nguyên vẹn cho nhầm khách hàng. Mục tiêu nào bị ảnh hưởng trực tiếp nhất?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Tính toàn vẹn"
+          },
+          {
+            "id": "b",
+            "text": "Tính bí mật"
+          },
+          {
+            "id": "c",
+            "text": "Tính sẵn sàng"
+          },
+          {
+            "id": "d",
+            "text": "Khả năng chịu tải"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "Người không có quyền đã đọc được dữ liệu. Bản sao kê vẫn có thể đúng hoàn toàn."
+      },
+      {
+        "id": "qz-sec01-02",
+        "prompt": "Tất cả số dư đều đúng, nhưng người dùng không thể mở ví trong 30 phút. Vấn đề nổi bật là gì?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Tính sẵn sàng"
+          },
+          {
+            "id": "b",
+            "text": "Tính bí mật"
+          },
+          {
+            "id": "c",
+            "text": "Phân quyền theo thuộc tính"
+          },
+          {
+            "id": "d",
+            "text": "Tính toàn vẹn của số dư"
+          }
+        ],
+        "correct_option_id": "a",
+        "explanation": "Dịch vụ không đáp ứng khi người dùng cần."
+      },
+      {
+        "id": "qz-sec01-03",
+        "prompt": "TLS kết thúc tại gateway. Muốn biết dữ liệu có được mã hóa tới service hay không, cần kiểm tra gì?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Chỉ xem biểu tượng khóa trên thanh địa chỉ của trình duyệt"
+          },
+          {
+            "id": "b",
+            "text": "Kiểm tra thời hạn chứng chỉ công khai của gateway"
+          },
+          {
+            "id": "c",
+            "text": "Kiểm tra cờ Secure trên cookie mà gateway trả về"
+          },
+          {
+            "id": "d",
+            "text": "Giao thức và xác minh chứng chỉ của kết nối gateway đến service"
+          }
+        ],
+        "correct_option_id": "d",
+        "explanation": "Gateway mở một kết nối riêng đến service. HTTPS ở phía ngoài chỉ chứng minh chặng phía ngoài."
+      },
+      {
+        "id": "qz-sec01-04",
+        "prompt": "Ứng dụng dùng HTTPS đúng cách nhưng API trả cả thông tin nội bộ của khách hàng. Điều gì giải thích được?",
+        "options": [
+          {
+            "id": "a",
+            "text": "CORS luôn lọc các trường nội bộ sau khi giải mã"
+          },
+          {
+            "id": "b",
+            "text": "TLS chỉ che các trường được khai báo là private"
+          },
+          {
+            "id": "c",
+            "text": "Đổi HTTP sang HTTPS tự thu hẹp dữ liệu của response"
+          },
+          {
+            "id": "d",
+            "text": "API chọn sai các trường được phép trả về"
+          }
+        ],
+        "correct_option_id": "d",
+        "explanation": "TLS bảo vệ nội dung khi truyền. Backend quyết định nội dung được đưa vào response."
+      },
+      {
+        "id": "qz-sec01-05",
+        "prompt": "Tên hiển thị chứa thẻ in đậm và trình duyệt hiển thị chữ đậm. Kết luận nào đủ căn cứ nhất?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Đã có đủ bằng chứng kết luận JavaScript tùy ý chạy được"
+          },
+          {
+            "id": "b",
+            "text": "Đã có đủ bằng chứng đây là Stored XSS trong DB"
+          },
+          {
+            "id": "c",
+            "text": "Dữ liệu được phân tích như HTML, cần kiểm tra thêm khả năng thực thi mã"
+          },
+          {
+            "id": "d",
+            "text": "Đã xác định được nguồn lỗi là bước tạo JSON ở server"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "Chữ đậm chỉ chứng minh trình duyệt đã phân tích thẻ HTML. Chưa có bằng chứng mã chạy hoặc dữ liệu bị lộ."
+      },
+      {
+        "id": "qz-sec01-06",
+        "prompt": "Ghi chú được lưu trong DB, sau đó JavaScript của trang hỗ trợ chèn vào DOM và mã ngoài ý muốn chạy. Phân loại nào phù hợp?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Chỉ có thể là Reflected XSS vì API trả ghi chú trong response"
+          },
+          {
+            "id": "b",
+            "text": "Chỉ có thể là lỗi ở DB vì nội dung đã được lưu"
+          },
+          {
+            "id": "c",
+            "text": "Chỉ có thể là DOM-based vì Stored XSS không thể xảy ra ở client"
+          },
+          {
+            "id": "d",
+            "text": "Stored XSS có điểm xử lý nguy hiểm ở DOM"
+          }
+        ],
+        "correct_option_id": "d",
+        "explanation": "Ghi chú được lưu trước. JavaScript phía trình duyệt là nơi dữ liệu được đưa vào DOM thiếu an toàn."
+      },
+      {
+        "id": "qz-sec01-07",
+        "prompt": "Ghi chú chỉ cho phép văn bản thuần. Cách hiển thị nào phù hợp trong một thẻ p?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Gán nội dung bằng textContent"
+          },
+          {
+            "id": "b",
+            "text": "Đưa nguyên chuỗi vào innerHTML"
+          },
+          {
+            "id": "c",
+            "text": "Dùng React dangerouslySetInnerHTML trực tiếp"
+          },
+          {
+            "id": "d",
+            "text": "Chỉ giới hạn độ dài rồi render HTML"
+          }
+        ],
+        "correct_option_id": "a",
+        "explanation": "textContent tạo nội dung văn bản. Giới hạn độ dài không thay đổi cách trình duyệt phân tích HTML."
+      },
+      {
+        "id": "qz-sec01-08",
+        "prompt": "Trang xác nhận không được phép bị website khác nhúng trong khung. Header nào xử lý trực tiếp nguy cơ này?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Content-Security-Policy: frame-ancestors 'none'"
+          },
+          {
+            "id": "b",
+            "text": "Cache-Control: private"
+          },
+          {
+            "id": "c",
+            "text": "Access-Control-Allow-Origin: *"
+          },
+          {
+            "id": "d",
+            "text": "Content-Type: text/html"
+          }
+        ],
+        "correct_option_id": "a",
+        "explanation": "frame-ancestors quy định trang nào được phép nhúng tài liệu, giúp ngăn clickjacking."
+      },
+      {
+        "id": "qz-sec01-09",
+        "prompt": "Cookie được đặt rõ SameSite=Lax. Từ một site khác, thao tác nào thỏa điều kiện Lax nếu mọi điều kiện còn lại hợp lệ?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Gửi form POST từ site khác"
+          },
+          {
+            "id": "b",
+            "text": "Tải ảnh ngân hàng trong trang hiện tại"
+          },
+          {
+            "id": "c",
+            "text": "Gọi fetch GET từ site khác trong nền"
+          },
+          {
+            "id": "d",
+            "text": "Mở liên kết GET trong trang chính"
+          }
+        ],
+        "correct_option_id": "d",
+        "explanation": "Lax cho phép điều hướng cấp cao nhất bằng phương thức an toàn như GET. Không phải mọi GET đều đủ điều kiện."
+      },
+      {
+        "id": "qz-sec01-10",
+        "prompt": "Cookie có HttpOnly và Secure. Điều nào chắc chắn đúng trong trình duyệt thông thường trên HTTPS?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Browser không gửi cookie với request do JavaScript tạo"
+          },
+          {
+            "id": "b",
+            "text": "JavaScript không thể đọc trực tiếp cookie đó qua document.cookie"
+          },
+          {
+            "id": "c",
+            "text": "Cookie tự động chống mọi CSRF"
+          },
+          {
+            "id": "d",
+            "text": "Cookie chỉ lưu trong bộ nhớ của React"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "HttpOnly giới hạn đọc trực tiếp. Secure giới hạn đường truyền. Việc gửi còn tùy các điều kiện khác."
+      },
+      {
+        "id": "qz-sec01-11",
+        "prompt": "https://app.example.com và https://api.example.com có quan hệ nào?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Cùng origin vì đều dùng HTTPS"
+          },
+          {
+            "id": "b",
+            "text": "Cùng site, khác origin"
+          },
+          {
+            "id": "c",
+            "text": "Khác site vì host khác nhau"
+          },
+          {
+            "id": "d",
+            "text": "Cùng origin vì port mặc định giống nhau"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "Hai host khác nhau làm origin khác nhau. Chúng cùng HTTPS và miền đăng ký example.com."
+      },
+      {
+        "id": "qz-sec01-12",
+        "prompt": "Trang app.example.com gọi fetch mặc định đến api.example.com qua HTTPS. Cookie của API hợp lệ. Vì sao cookie có thể vắng mặt?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Hai host cùng site thì API không được nhận cookie"
+          },
+          {
+            "id": "b",
+            "text": "HttpOnly cấm gửi cookie cho mọi request do script tạo"
+          },
+          {
+            "id": "c",
+            "text": "API bắt buộc dùng chung port mới được nhận cookie"
+          },
+          {
+            "id": "d",
+            "text": "credentials mặc định của fetch là same-origin"
+          }
+        ],
+        "correct_option_id": "d",
+        "explanation": "Hai host khác origin. fetch mặc định chỉ gửi credentials cùng origin, kể cả khi hai bên cùng site."
+      },
+      {
+        "id": "qz-sec01-13",
+        "prompt": "Ví dùng cookie SameSite=None, Secure, HttpOnly. Browser cho phép gửi cookie. API nhận form POST, chỉ xác thực phiên, không kiểm tra CSRF hoặc Origin. CORS chỉ cho phép trang ví. Nhận định nào đúng?",
+        "options": [
+          {
+            "id": "a",
+            "text": "CORS sẽ chặn mọi request từ trang ngoài"
+          },
+          {
+            "id": "b",
+            "text": "HttpOnly khiến mọi form mất cookie"
+          },
+          {
+            "id": "c",
+            "text": "Vẫn có nguy cơ CSRF vì form có thể đến server kèm phiên"
+          },
+          {
+            "id": "d",
+            "text": "HTTPS chứng minh người dùng chủ động gửi form"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "Form POST thông thường không cần preflight. Cookie có thể được gửi mà trang ngoài không đọc được giá trị của nó."
+      },
+      {
+        "id": "qz-sec01-14",
+        "prompt": "Trình duyệt từ chối cho JavaScript đọc response của một fetch đơn giản. Backend đã xác nhận commit. Dữ liệu thế nào?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Browser tự gửi lệnh rollback"
+          },
+          {
+            "id": "b",
+            "text": "Thay đổi vẫn được lưu"
+          },
+          {
+            "id": "c",
+            "text": "Dữ liệu chờ đến khi CORS được cấp"
+          },
+          {
+            "id": "d",
+            "text": "Mọi thay đổi bị hủy khi đóng tab"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "CORS không có quyền điều khiển transaction đã commit ở backend."
+      },
+      {
+        "id": "qz-sec01-15",
+        "prompt": "Một fetch POST JSON khác origin bắt buộc preflight. OPTIONS bị từ chối. Log nào phù hợp với lần gọi này?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Có POST trước OPTIONS"
+          },
+          {
+            "id": "b",
+            "text": "Có hai POST với cùng nội dung"
+          },
+          {
+            "id": "c",
+            "text": "Chỉ có OPTIONS, không có POST chính"
+          },
+          {
+            "id": "d",
+            "text": "Có POST nhưng browser tự xóa cookie để gửi lại"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "Preflight là bước xin phép trước. Khi thất bại, trình duyệt không gửi POST chính của lần gọi đó."
+      },
+      {
+        "id": "qz-sec01-16",
+        "prompt": "Trong MVC dùng xác thực cookie, điều gì trực tiếp giúp từ chối form không có token chống giả mạo hợp lệ?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Chỉ thêm Authorize"
+          },
+          {
+            "id": "b",
+            "text": "Chỉ thêm cờ Secure"
+          },
+          {
+            "id": "c",
+            "text": "Chỉ cấu hình Cache-Control"
+          },
+          {
+            "id": "d",
+            "text": "ValidateAntiForgeryToken cùng cơ chế cấp token của form"
+          }
+        ],
+        "correct_option_id": "d",
+        "explanation": "Authorize kiểm tra truy cập. Bộ lọc antiforgery kiểm tra bằng chứng chống giả mạo đi kèm request."
+      },
+      {
+        "id": "qz-sec01-17",
+        "prompt": "Trong tính năng nhập ảnh, thành phần nào mở kết nối thứ hai khi có nguy cơ SSRF?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Trình quản lý cookie của người dùng"
+          },
+          {
+            "id": "b",
+            "text": "JS của trang hiển thị ảnh đã lưu"
+          },
+          {
+            "id": "c",
+            "text": "Dịch vụ lưu phiên trong trình duyệt"
+          },
+          {
+            "id": "d",
+            "text": "Dịch vụ backend hoặc worker tải ảnh"
+          }
+        ],
+        "correct_option_id": "d",
+        "explanation": "Điểm cần theo dấu là kết nối do phía server thực sự tạo để tải nội dung."
+      },
+      {
+        "id": "qz-sec01-18",
+        "prompt": "Backend chỉ cần ảnh từ một CDN cố định. Thiết kế nào giới hạn đích tốt nhất?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Nhận URL HTTPS rồi chỉ kiểm tra đuôi tệp trước khi tải"
+          },
+          {
+            "id": "b",
+            "text": "Cho phép mọi host nếu tên ảnh có phần mở rộng được duyệt"
+          },
+          {
+            "id": "c",
+            "text": "Tải URL trước rồi chỉ kiểm tra loại nội dung khi lưu ảnh"
+          },
+          {
+            "id": "d",
+            "text": "Nhận ID ảnh đã kiểm tra quyền rồi ghép vào URL cố định ở server"
+          }
+        ],
+        "correct_option_id": "d",
+        "explanation": "Xây URL từ thành phần cố định và ID được kiểm soát làm giảm quyền lựa chọn đích của client."
+      },
+      {
+        "id": "qz-sec01-19",
+        "prompt": "Tại sao phải xem xét redirect khi tải tài nguyên từ nguồn đã duyệt?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Duyệt URL đầu tiên cũng đồng nghĩa đã duyệt mọi đích đến sau đó"
+          },
+          {
+            "id": "b",
+            "text": "Redirect chỉ cần kiểm tra khi trình duyệt gửi cookie"
+          },
+          {
+            "id": "c",
+            "text": "Đích chuyển hướng có thể nằm ngoài phạm vi cho phép"
+          },
+          {
+            "id": "d",
+            "text": "Kết nối HTTPS bảo đảm mọi đích sau redirect thuộc cùng chủ sở hữu"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "Địa chỉ được kiểm tra đầu tiên có thể khác địa chỉ cuối cùng. Có thể tắt tự chuyển hướng hoặc kiểm tra từng chặng."
+      },
+      {
+        "id": "qz-sec01-20",
+        "prompt": "Tác vụ tải URL chạy nền và không trả nội dung đích cho client. Nhận định nào hợp lý?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Vẫn cần kiểm soát đích vì có thể phát sinh Blind SSRF"
+          },
+          {
+            "id": "b",
+            "text": "Chỉ cần kiểm tra policy CORS vì tác vụ được khởi tạo từ web"
+          },
+          {
+            "id": "c",
+            "text": "Chỉ cần giới hạn số byte của phản hồi cuối cùng"
+          },
+          {
+            "id": "d",
+            "text": "Có thể bỏ kiểm tra đích khi API chỉ trả mã tác vụ"
+          }
+        ],
+        "correct_option_id": "a",
+        "explanation": "Chính worker có thể tạo kết nối ngoài phạm vi cho phép, kể cả khi người dùng không xem được phản hồi."
+      },
+      {
+        "id": "qz-sec01-21",
+        "prompt": "Token đúng chữ ký và còn hạn nhưng chỉ dành cho Notification API. Ví cần kiểm tra trường nào để phát hiện sai đích?",
+        "options": [
+          {
+            "id": "a",
+            "text": "aud"
+          },
+          {
+            "id": "b",
+            "text": "sub"
+          },
+          {
+            "id": "c",
+            "text": "iat"
+          },
+          {
+            "id": "d",
+            "text": "jti"
+          }
+        ],
+        "correct_option_id": "a",
+        "explanation": "aud mô tả đối tượng đích của token. Chữ ký hợp lệ chưa đủ để một API bất kỳ chấp nhận token."
+      },
+      {
+        "id": "qz-sec01-22",
+        "prompt": "Vì sao không nên đặt số giấy tờ nhạy cảm vào payload JWT chỉ được ký?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Chữ ký tự xóa dữ liệu sau khi phát hành"
+          },
+          {
+            "id": "b",
+            "text": "Mọi JWT chỉ chứa được số nguyên"
+          },
+          {
+            "id": "c",
+            "text": "Trình duyệt luôn công khai mọi token"
+          },
+          {
+            "id": "d",
+            "text": "Người giữ token thường có thể đọc payload"
+          }
+        ],
+        "correct_option_id": "d",
+        "explanation": "Chữ ký hỗ trợ xác minh tính toàn vẹn và nguồn phát hành khi kiểm tra đúng. Nó không che nội dung payload."
+      },
+      {
+        "id": "qz-sec01-23",
+        "prompt": "Giải pháp nào cho phép service có cơ sở tin vào header định danh do gateway thêm?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Frontend thêm định danh sau đăng nhập và gateway chuyển nguyên header"
+          },
+          {
+            "id": "b",
+            "text": "Client gửi ID khớp định dạng UUID, service chỉ kiểm tra kiểu dữ liệu"
+          },
+          {
+            "id": "c",
+            "text": "Gateway thay header sau xác thực, service xác thực nguồn và chặn đường gọi ngoài"
+          },
+          {
+            "id": "d",
+            "text": "Gateway nhận header từ mọi nguồn nhưng chỉ cho frontend chính đọc response"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "Giá trị do client tự khai thiếu bằng chứng về nguồn gốc. Cần kiểm soát cả đường truyền và nguồn phát."
+      },
+      {
+        "id": "qz-sec01-24",
+        "prompt": "Hạn mức toàn cụm đang bị vượt vì bộ đếm riêng trên từng instance. Chọn biện pháp phù hợp nhất.",
+        "options": [
+          {
+            "id": "a",
+            "text": "Dùng sticky session và cho phép mất bộ đếm khi chuyển instance"
+          },
+          {
+            "id": "b",
+            "text": "Chỉ tăng số replica để mỗi máy tiếp nhận ít yêu cầu hơn"
+          },
+          {
+            "id": "c",
+            "text": "Dùng bộ đếm chia sẻ với cập nhật nguyên tử hoặc chính sách tập trung"
+          },
+          {
+            "id": "d",
+            "text": "Ghi tổng số yêu cầu vào báo cáo cuối ngày rồi mới đối soát hạn mức"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "Cùng một chủ thể phải được tính vào cùng hạn mức khi yêu cầu đi qua các instance khác nhau."
+      },
+      {
+        "id": "qz-sec01-25",
+        "prompt": "An đăng nhập đúng và nhận nguyên giao dịch của Bình qua API chỉ tìm theo ID. Lỗi chính là gì?",
+        "options": [
+          {
+            "id": "a",
+            "text": "CSRF"
+          },
+          {
+            "id": "b",
+            "text": "BOLA hoặc IDOR"
+          },
+          {
+            "id": "c",
+            "text": "SQL Injection do ID là số"
+          },
+          {
+            "id": "d",
+            "text": "Lỗi xác minh chữ ký JWT"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "Quyền trên bản ghi cụ thể chưa được kiểm tra, dù danh tính của An hợp lệ."
+      },
+      {
+        "id": "qz-sec01-26",
+        "prompt": "API trả đúng tài khoản nhưng có thêm điểm rủi ro nội bộ. Cách sửa trực tiếp nhất là gì?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Ẩn cột điểm trên giao diện"
+          },
+          {
+            "id": "b",
+            "text": "Đổi ID thành GUID"
+          },
+          {
+            "id": "c",
+            "text": "Chỉ chiếu các trường được phép vào DTO phản hồi"
+          },
+          {
+            "id": "d",
+            "text": "Thêm HttpOnly cho cookie"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "Client đã nhận dữ liệu trước khi giao diện ẩn trường. Cần giới hạn từ backend."
+      },
+      {
+        "id": "qz-sec01-27",
+        "prompt": "Form sửa tên ánh xạ toàn bộ JSON vào Entity có Role. Nên thay đổi gì?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Nhận DTO chỉ chứa tên và gán rõ trường được sửa"
+          },
+          {
+            "id": "b",
+            "text": "Ẩn Role trên form và giữ ánh xạ tự động ở backend"
+          },
+          {
+            "id": "c",
+            "text": "Yêu cầu người dùng gửi Role cũ từ giao diện để lưu cùng tên"
+          },
+          {
+            "id": "d",
+            "text": "Cho phép mọi thuộc tính hợp lệ về kiểu nếu JWT còn hạn"
+          }
+        ],
+        "correct_option_id": "a",
+        "explanation": "DTO đầu vào giúp tránh mass assignment khi service chỉ gán các thuộc tính được phép."
+      },
+      {
+        "id": "qz-sec01-28",
+        "prompt": "Người dùng được phép xuất sao kê lúc tạo tác vụ nhưng mất quyền trước lúc tải. Thiết kế nào xử lý đúng?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Chỉ kiểm tra quyền khi tạo tác vụ và gửi đường dẫn cố định"
+          },
+          {
+            "id": "b",
+            "text": "Xác minh quyền hiện tại trước khi cấp quyền tải tệp"
+          },
+          {
+            "id": "c",
+            "text": "Dùng tên tệp ngẫu nhiên rồi bỏ qua quyền ở bước tải"
+          },
+          {
+            "id": "d",
+            "text": "Chỉ kiểm tra người tải có phiên hợp lệ, bất kể quyền hiện tại"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "Tệp kết quả là tài nguyên riêng. Quyền có thể thay đổi trong thời gian chờ."
+      },
+      {
+        "id": "qz-sec01-29",
+        "prompt": "Tên O'Brien bị lỗi tìm kiếm. Cách xử lý phù hợp nhất khi thấy code nối chuỗi SQL là gì?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Xóa dấu nháy của mọi khách hàng"
+          },
+          {
+            "id": "b",
+            "text": "Giữ tên nguyên vẹn và dùng truy vấn tham số hóa"
+          },
+          {
+            "id": "c",
+            "text": "Bắt người dùng đổi tên"
+          },
+          {
+            "id": "d",
+            "text": "Mã hóa HTML trước khi nối SQL"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "Dấu nháy có thể là dữ liệu hợp lệ. Dùng tham số để driver truyền giá trị đúng ngữ cảnh SQL."
+      },
+      {
+        "id": "qz-sec01-30",
+        "prompt": "Client được chọn sắp theo ngày hoặc số tiền. Giải pháp nào an toàn và đúng chức năng?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Đưa chuỗi tùy ý vào mệnh đề ORDER BY"
+          },
+          {
+            "id": "b",
+            "text": "Truyền tên cột như một giá trị và kỳ vọng DB xem là định danh"
+          },
+          {
+            "id": "c",
+            "text": "Ánh xạ lựa chọn sang hai biểu thức OrderBy cố định"
+          },
+          {
+            "id": "d",
+            "text": "Dùng mã hóa HTML cho tên cột"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "Định danh là một phần cấu trúc truy vấn. Danh sách cố định kiểm soát lựa chọn đó."
+      },
+      {
+        "id": "qz-sec01-31",
+        "prompt": "API MongoDB nhận bộ lọc bất kỳ do client tạo. Phòng ngừa nguy cơ thay đổi nghĩa truy vấn bằng cách nào?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Chấp nhận mọi toán tử nếu tên thuộc tính thuộc danh sách cho phép"
+          },
+          {
+            "id": "b",
+            "text": "Xác minh schema và tự tạo bộ lọc có phạm vi quyền"
+          },
+          {
+            "id": "c",
+            "text": "Dùng nguyên JSON đã parse thành công làm điều kiện truy vấn"
+          },
+          {
+            "id": "d",
+            "text": "Giới hạn độ dài JSON nhưng để client tự chọn toàn bộ cấu trúc"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "JSON hợp lệ về cú pháp vẫn có thể chứa cấu trúc ngoài mục đích của API."
+      },
+      {
+        "id": "qz-sec01-32",
+        "prompt": "Backend ghép tên báo cáo vào lệnh shell để tạo PDF. Cách nào giảm trực tiếp nguy cơ diễn giải tên thành lệnh?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Dùng thư viện tạo PDF trực tiếp với tên tệp do server quản lý"
+          },
+          {
+            "id": "b",
+            "text": "Chạy lệnh trong worker riêng nhưng vẫn ghép tên vào chuỗi shell"
+          },
+          {
+            "id": "c",
+            "text": "Chỉ chấp nhận đuôi PDF và giữ nguyên cách tạo lệnh hiện tại"
+          },
+          {
+            "id": "d",
+            "text": "Mã hóa tên theo quy tắc HTML rồi dùng trong lệnh hệ điều hành"
+          }
+        ],
+        "correct_option_id": "a",
+        "explanation": "Gọi thư viện tránh để shell phân tích chuỗi do người dùng ảnh hưởng."
+      },
+      {
+        "id": "qz-sec01-33",
+        "prompt": "Bình thấy hồ sơ An. Không có trace đến backend cho lượt của Bình và CDN báo HIT. Nên kiểm tra gì trước?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Quy tắc truy vấn chủ sở hữu ở lần đọc DB của Bình"
+          },
+          {
+            "id": "b",
+            "text": "Thời gian sống của cache bên trong repository khi xử lý lượt của Bình"
+          },
+          {
+            "id": "c",
+            "text": "Quy tắc cache dùng chung và cache key của CDN"
+          },
+          {
+            "id": "d",
+            "text": "Mức cô lập giao dịch của câu truy vấn PostgreSQL trong lượt của Bình"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "CDN đã trả phản hồi trước khi request đến backend. Kiểm tra khả năng dùng chung nội dung cá nhân hóa."
+      },
+      {
+        "id": "qz-sec01-34",
+        "prompt": "Muốn chỉ thị mọi HTTP cache không lưu phản hồi số dư mới, chọn gì?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Cache-Control: private"
+          },
+          {
+            "id": "b",
+            "text": "Cache-Control: no-cache"
+          },
+          {
+            "id": "c",
+            "text": "Cache-Control: no-store"
+          },
+          {
+            "id": "d",
+            "text": "Cache-Control: public"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "private vẫn cho cache riêng lưu. no-cache cho phép lưu kèm yêu cầu xác minh trước khi tái sử dụng."
+      },
+      {
+        "id": "qz-sec01-35",
+        "prompt": "Một secret đã xuất hiện trong kho mã công khai và vừa được xóa khỏi phiên bản mới. Hành động nào trực tiếp làm giá trị cũ mất hiệu lực?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Chuyển secret cũ vào kho bí mật nhưng giữ nguyên giá trị"
+          },
+          {
+            "id": "b",
+            "text": "Thu hồi giá trị cũ tại hệ thống phát hành"
+          },
+          {
+            "id": "c",
+            "text": "Xóa lịch sử Git công khai rồi sử dụng lại cùng giá trị"
+          },
+          {
+            "id": "d",
+            "text": "Chuyển quyền xem repository sang chế độ nội bộ"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "Bản sao có thể vẫn tồn tại. Cần thu hồi hoặc xoay có vô hiệu hóa giá trị cũ, sau đó kiểm tra sử dụng bất thường."
+      },
+      {
+        "id": "qz-sec01-36",
+        "prompt": "DB sản xuất được cô lập, nhưng bản sao lưu cho phép mọi nhân viên tải. Biện pháp nào đúng trọng tâm?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Giữ quyền tải rộng và chỉ giới hạn tài khoản trong DB production"
+          },
+          {
+            "id": "b",
+            "text": "Hạn chế quyền tải và giải mã bản sao lưu theo nhiệm vụ"
+          },
+          {
+            "id": "c",
+            "text": "Chỉ xóa tên khách hàng khỏi tên tệp sao lưu"
+          },
+          {
+            "id": "d",
+            "text": "Chỉ bật TLS cho đường tải mà không đổi phân quyền"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "Bản sao lưu là một đường truy cập dữ liệu riêng, cần được kiểm soát ở chính nơi lưu."
+      },
+      {
+        "id": "qz-sec01-37",
+        "prompt": "Mục tiêu trực tiếp của Transactional Outbox là gì?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Lưu thay đổi nghiệp vụ cùng ý định phát sự kiện trong một transaction"
+          },
+          {
+            "id": "b",
+            "text": "Đánh dấu đã gửi trước khi ghi lại thay đổi nghiệp vụ"
+          },
+          {
+            "id": "c",
+            "text": "Cam kết mọi lần gửi tới broker chỉ tạo đúng một lần giao"
+          },
+          {
+            "id": "d",
+            "text": "Bảo đảm mỗi consumer chỉ chạy một tiến trình tại một thời điểm"
+          }
+        ],
+        "correct_option_id": "a",
+        "explanation": "Outbox giải quyết khoảng hở giữa ghi DB và ghi nhận việc cần phát. Relay vẫn có thể phát lặp."
+      },
+      {
+        "id": "qz-sec01-38",
+        "prompt": "Hai worker thuộc cùng consumer cùng nhận một event. Giải pháp nào tránh cộng điểm hai lần trong một DB giao dịch?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Đọc dấu xử lý trước rồi cộng điểm và ghi dấu trong hai transaction"
+          },
+          {
+            "id": "b",
+            "text": "Sinh ID mới theo worker để các bản ghi không bị trùng khóa"
+          },
+          {
+            "id": "c",
+            "text": "Cho cả hai worker ACK trước rồi cập nhật số điểm khi thuận tiện"
+          },
+          {
+            "id": "d",
+            "text": "Ràng buộc duy nhất và chỉ cộng khi ghi dấu mới trong cùng transaction"
+          }
+        ],
+        "correct_option_id": "d",
+        "explanation": "Kiểm tra rồi ghi tách rời có thể gặp race condition. Ràng buộc DB phân xử tại điểm ghi."
+      },
+      {
+        "id": "qz-sec01-39",
+        "prompt": "Worker đã commit nhưng dừng trước khi ACK. Broker giao lại event. Worker nên làm gì?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Nhận ra event đã xử lý, bỏ qua hiệu ứng cũ và xác nhận phù hợp"
+          },
+          {
+            "id": "b",
+            "text": "Cộng lại vì broker vừa gửi"
+          },
+          {
+            "id": "c",
+            "text": "Xóa mọi dấu xử lý sau khi khởi động"
+          },
+          {
+            "id": "d",
+            "text": "Tạo giao dịch mới với ID ngẫu nhiên"
+          }
+        ],
+        "correct_option_id": "a",
+        "explanation": "Commit đã bền vững. Event ID giúp phân biệt lần giao lại với nghiệp vụ mới."
+      },
+      {
+        "id": "qz-sec01-40",
+        "prompt": "Dịch vụ email có quyền đọc cả topic đối soát tài chính dù không sử dụng. Sửa trực tiếp ở đâu?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Chỉ mã hóa kết nối trong khi giữ nguyên quyền trên mọi topic"
+          },
+          {
+            "id": "b",
+            "text": "Rút ngắn thời gian lưu dữ liệu mà vẫn cho phép đọc mọi topic"
+          },
+          {
+            "id": "c",
+            "text": "Dùng chung danh tính cho mọi consumer và lọc tại ứng dụng"
+          },
+          {
+            "id": "d",
+            "text": "Thu hẹp ACL của danh tính dịch vụ tại broker"
+          }
+        ],
+        "correct_option_id": "d",
+        "explanation": "TLS bảo vệ đường truyền. ACL xác định danh tính nào được phép đọc hoặc ghi từng topic."
+      },
+      {
+        "id": "qz-sec01-41",
+        "prompt": "Một ghi chú đã lưu làm mã lạ chạy khi nhân viên mở trang hỗ trợ. Cookie có HttpOnly. Vì sao vẫn có rủi ro?",
+        "options": [
+          {
+            "id": "a",
+            "text": "HttpOnly tự ngăn mọi request do script trong cùng trang khởi tạo"
+          },
+          {
+            "id": "b",
+            "text": "Chỉ có nguy cơ khi script đọc được chuỗi cookie đầu tiên"
+          },
+          {
+            "id": "c",
+            "text": "Vì ghi chú lưu trong DB nên rủi ro chỉ giới hạn ở tài khoản DB"
+          },
+          {
+            "id": "d",
+            "text": "Mã trong trang có thể đọc nội dung hiển thị dưới quyền nhân viên"
+          }
+        ],
+        "correct_option_id": "d",
+        "explanation": "HttpOnly hạn chế truy cập trực tiếp cookie. XSS vẫn có thể tương tác với trang trong phiên hiện tại."
+      },
+      {
+        "id": "qz-sec01-42",
+        "prompt": "Bạn mở liên kết GET tới ngân hàng từ trang tin, sau đó so sánh với một ảnh nhúng GET cũng trỏ tới ngân hàng. Cookie ghi rõ Lax, hai site khác nhau. Trường hợp nào có thể kèm cookie?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Chỉ khi liên kết mở ngân hàng ở trang chính"
+          },
+          {
+            "id": "b",
+            "text": "Chỉ khi tải ảnh nhúng"
+          },
+          {
+            "id": "c",
+            "text": "Cả hai vì đều dùng GET"
+          },
+          {
+            "id": "d",
+            "text": "Không trường hợp nào vì cả hai đều khác site"
+          }
+        ],
+        "correct_option_id": "a",
+        "explanation": "Điều kiện Lax ở đây cần cả điều hướng cấp cao nhất và phương thức an toàn."
+      },
+      {
+        "id": "qz-sec01-43",
+        "prompt": "Một POST đơn giản đổi thiết lập đã đến server kèm phiên. JavaScript bên ngoài không đọc được response. Biện pháp nào chặn trực tiếp thay đổi do form thiếu token?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Xác minh antiforgery token trước khi xử lý"
+          },
+          {
+            "id": "b",
+            "text": "Giới hạn origin có quyền đọc response sau khi thao tác hoàn tất"
+          },
+          {
+            "id": "c",
+            "text": "Yêu cầu cookie có HttpOnly rồi xử lý mọi form có phiên"
+          },
+          {
+            "id": "d",
+            "text": "Dựa vào việc trang gửi form không thấy phản hồi của ví"
+          }
+        ],
+        "correct_option_id": "a",
+        "explanation": "Quyền đọc phản hồi và quyết định ghi dữ liệu là hai bước khác nhau. Backend phải từ chối trước khi ghi."
+      },
+      {
+        "id": "qz-sec01-44",
+        "prompt": "Ứng dụng từ chối mọi origin khác trong CORS, nhưng worker vẫn tải ảnh từ đích tùy ý. Cần kiểm tra tiếp gì?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Phạm vi đích và quy tắc mạng ra của worker"
+          },
+          {
+            "id": "b",
+            "text": "Cấu hình origin được phép đọc trạng thái của tác vụ tải ảnh"
+          },
+          {
+            "id": "c",
+            "text": "Thuộc tính SameSite của cookie người tạo tác vụ"
+          },
+          {
+            "id": "d",
+            "text": "Danh sách trang được phép nhúng màn hình hiển thị ảnh"
+          }
+        ],
+        "correct_option_id": "a",
+        "explanation": "CORS được thực thi bởi trình duyệt. Kết nối của worker phải được giới hạn riêng để giảm nguy cơ SSRF."
+      },
+      {
+        "id": "qz-sec01-45",
+        "prompt": "JWT hợp lệ, SQL có tham số, cache tắt. Người dùng vẫn xem được sao kê ví khác. Cơ chế nào còn thiếu rõ nhất?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Kiểm tra token có thời hạn dưới 15 phút hay không"
+          },
+          {
+            "id": "b",
+            "text": "Kiểm tra quyền của người gọi trên ví được yêu cầu"
+          },
+          {
+            "id": "c",
+            "text": "Kiểm tra định dạng ID trước khi dùng nó làm tham số"
+          },
+          {
+            "id": "d",
+            "text": "Kiểm tra quyền truy cập chung vào chức năng xem sao kê"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "Xác thực người gọi và tách tham số truy vấn chưa xác lập quan hệ giữa người gọi và ví."
+      },
+      {
+        "id": "qz-sec01-46",
+        "prompt": "Dịch vụ chỉ đọc lịch sử được cấp quyền quản trị DB. Biện pháp nào giảm phạm vi thiệt hại nếu code gặp lỗi?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Cấp tài khoản riêng chỉ đọc các bảng hoặc view cần thiết"
+          },
+          {
+            "id": "b",
+            "text": "Giữ quyền quản trị nhưng bắt buộc qua kết nối TLS"
+          },
+          {
+            "id": "c",
+            "text": "Chỉ cho phép kết nối từ máy chạy dịch vụ đang có lỗi"
+          },
+          {
+            "id": "d",
+            "text": "Giữ tài khoản quản trị và chuyển mật khẩu sang kho bí mật"
+          }
+        ],
+        "correct_option_id": "a",
+        "explanation": "Quyền tối thiểu hạn chế dữ liệu và thao tác mà chính service có thể tiếp cận."
+      },
+      {
+        "id": "qz-sec01-47",
+        "prompt": "API trả Cache-Control: no-store nhưng MemoryCache vẫn trả dữ liệu của tenant khác. Cần sửa gì?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Chuyển HTTP header sang private và giữ nguyên khóa dùng chung"
+          },
+          {
+            "id": "b",
+            "text": "Tăng số instance nhưng tiếp tục dùng tên khóa hồ sơ cố định"
+          },
+          {
+            "id": "c",
+            "text": "Rút ngắn TTL và giữ chung một cache key cho các tenant"
+          },
+          {
+            "id": "d",
+            "text": "Phân tách khóa ứng dụng theo phạm vi quyền và kiểm tra quyền trước khi trả"
+          }
+        ],
+        "correct_option_id": "d",
+        "explanation": "Header chỉ dẫn HTTP cache. Cache nằm trong logic ứng dụng cần quy tắc tách dữ liệu và vô hiệu hóa riêng."
+      },
+      {
+        "id": "qz-sec01-48",
+        "prompt": "Một tác vụ đọc lại tên đã lưu rồi ghép vào chuỗi SQL. Nếu tên làm đổi nghĩa truy vấn ở lần này, đây là trường hợp nào?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Reflected XSS"
+          },
+          {
+            "id": "b",
+            "text": "Second-order SQL Injection"
+          },
+          {
+            "id": "c",
+            "text": "CSRF thông qua form"
+          },
+          {
+            "id": "d",
+            "text": "Cache poisoning"
+          }
+        ],
+        "correct_option_id": "b",
+        "explanation": "Dữ liệu có thể được lưu an toàn ban đầu nhưng bị sử dụng thiếu an toàn trong một truy vấn về sau."
+      },
+      {
+        "id": "qz-sec01-49",
+        "prompt": "Relay phát lại cùng event sau sự cố. Consumer đã cập nhật DB nhưng trước đó chưa ACK. Yếu tố nào giúp nhận biết lần giao lại?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Mã định danh mới được tạo mỗi lần broker giao lại"
+          },
+          {
+            "id": "b",
+            "text": "Cặp địa chỉ IP và thời điểm worker nhận message"
+          },
+          {
+            "id": "c",
+            "text": "Event ID ổn định và dấu xử lý bền vững theo consumer"
+          },
+          {
+            "id": "d",
+            "text": "Số thứ tự tạm thời mà tiến trình tạo sau khi khởi động"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "Danh tính nghiệp vụ phải ổn định qua các lần thử. Dấu xử lý cùng transaction ngăn áp dụng hiệu ứng hai lần."
+      },
+      {
+        "id": "qz-sec01-50",
+        "prompt": "Khi điều tra lỗi 500 ở API chi trả, bản log nào hỗ trợ đối chiếu mà ít làm lộ dữ liệu nhất?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Mã tương quan, thời điểm và toàn bộ cookie để dựng lại phiên"
+          },
+          {
+            "id": "b",
+            "text": "Mẫu route, access token và nội dung request đầy đủ để debug"
+          },
+          {
+            "id": "c",
+            "text": "Mã tương quan, mẫu route, thời điểm, mã lỗi đã lọc và trạng thái"
+          },
+          {
+            "id": "d",
+            "text": "Mã lỗi đã lọc cùng bản sao header Authorization nguyên gốc"
+          }
+        ],
+        "correct_option_id": "c",
+        "explanation": "Dữ liệu vận hành có chọn lọc giúp nối các bước qua service. Thông tin xác thực không nên đi vào log."
+      }
+    ],
+    "key_takeaways": [
+      "Vẽ đường đi của dữ liệu trước khi chọn biện pháp bảo vệ.",
+      "Chọn cách xử lý theo ngữ cảnh HTML, URL, JavaScript hoặc CSS.",
+      "Tách nơi mở trang khỏi đích nhận cookie.",
+      "CSRF có thể thành công khi trang ngoài không hề đọc được phản hồi.",
+      "HTTPS mô tả kết nối được bảo vệ, không xác nhận đích đó được nghiệp vụ cho phép.",
+      "Phân biệt xác minh token, quyền gọi endpoint và quyền trên một bản ghi.",
+      "UUID làm khó đoán ID nhưng không quyết định quyền.",
+      "Câu hỏi chung là thành phần nào đang diễn giải dữ liệu thành chỉ thị.",
+      "Profile của hai người dùng có thể cùng URL nhưng khác phạm vi dữ liệu.",
+      "Outbox lưu thay đổi và ý định phát sự kiện một cách nguyên tử."
+    ],
+    "references": [
+      {
+        "title": "MDN – Set-Cookie",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie",
+        "type": "docs",
+        "note": "Thuộc tính cookie và quy tắc Lax khi điều hướng."
+      },
+      {
+        "title": "MDN – CORS",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS",
+        "type": "docs",
+        "note": "Request đơn giản và preflight."
+      },
+      {
+        "title": "MDN – Using Fetch",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API/Using_Fetch",
+        "type": "docs",
+        "note": "Tùy chọn credentials và quyền đọc phản hồi."
+      },
+      {
+        "title": "Microsoft Learn – Antiforgery trong ASP.NET Core",
+        "url": "https://learn.microsoft.com/en-us/aspnet/core/security/anti-request-forgery",
+        "type": "docs",
+        "note": "Cách MVC kiểm tra token chống CSRF."
+      },
+      {
+        "title": "OWASP – BOLA",
+        "url": "https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/",
+        "type": "docs",
+        "note": "Quyền trên từng bản ghi."
+      },
+      {
+        "title": "OWASP – Broken Object Property Level Authorization",
+        "url": "https://owasp.org/API-Security/editions/2023/en/0xa3-broken-object-property-level-authorization/",
+        "type": "docs",
+        "note": "Trường nào được đọc và được sửa."
+      },
+      {
+        "title": "Microsoft Learn – SQL Queries trong EF Core",
+        "url": "https://learn.microsoft.com/en-us/ef/core/querying/sql-queries",
+        "type": "docs",
+        "note": "Tham số truy vấn và tên cột động."
+      },
+      {
+        "title": "MDN – Cache-Control",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control",
+        "type": "docs",
+        "note": "Phân biệt private, no-store và no-cache."
+      },
+      {
+        "title": "Microsoft Learn – Transactional Outbox",
+        "url": "https://learn.microsoft.com/en-us/azure/architecture/databases/guide/transactional-out-box-cosmos",
+        "type": "docs",
+        "note": "Cách lưu thay đổi cùng sự kiện."
+      },
+      {
+        "title": "Microsoft Learn – Rate limiting",
+        "url": "https://learn.microsoft.com/en-us/aspnet/core/performance/rate-limit",
+        "type": "docs",
+        "note": "Giới hạn tần suất và số yêu cầu đồng thời."
+      },
+      {
+        "title": "OWASP – Types of XSS",
+        "url": "https://owasp.org/www-community/Types_of_Cross-Site_Scripting",
+        "type": "docs",
+        "note": "Phân biệt nguồn dữ liệu và vị trí xử lý."
+      },
+      {
+        "title": "OWASP – Cross Site Scripting Prevention",
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html",
+        "type": "docs",
+        "note": "Hiển thị văn bản và lọc HTML."
+      },
+      {
+        "title": "OWASP – Cross-Site Request Forgery Prevention",
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html",
+        "type": "docs",
+        "note": "CSRF Token và giới hạn của SameSite."
+      },
+      {
+        "title": "OWASP – Server Side Request Forgery Prevention",
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html",
+        "type": "docs",
+        "note": "Kiểm tra đích tải và redirect."
+      },
+      {
+        "title": "OWASP – REST Security",
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html",
+        "type": "docs",
+        "note": "Xác minh JWT và kiểm soát API."
+      },
+      {
+        "title": "OWASP – Microservices Security",
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Microservices_Security_Cheat_Sheet.html",
+        "type": "docs",
+        "note": "Ranh giới tin cậy giữa gateway và service."
+      },
+      {
+        "title": "OWASP – SQL Injection Prevention",
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html",
+        "type": "docs",
+        "note": "Tách cú pháp khỏi tham số."
+      },
+      {
+        "title": "OWASP – NoSQL Security",
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/NoSQL_Security_Cheat_Sheet.html",
+        "type": "docs",
+        "note": "Kiểm soát cấu trúc truy vấn."
+      },
+      {
+        "title": "OWASP – OS Command Injection Defense",
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.html",
+        "type": "docs",
+        "note": "Tránh gọi shell khi có thư viện."
+      },
+      {
+        "title": "OWASP – Database Security",
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Database_Security_Cheat_Sheet.html",
+        "type": "docs",
+        "note": "Tài khoản DB và bản sao lưu."
+      },
+      {
+        "title": "OWASP – Logging",
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html",
+        "type": "docs",
+        "note": "Dữ liệu cần loại khỏi log."
+      },
+      {
+        "title": "OWASP – Secrets Management",
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html",
+        "type": "docs",
+        "note": "Phạm vi quyền và vòng đời bí mật."
+      },
+      {
+        "title": "OWASP – Clickjacking Defense",
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html",
+        "type": "docs",
+        "note": "Chính sách nhúng trang."
+      },
+      {
+        "title": "OWASP – Transport Layer Security",
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html",
+        "type": "docs",
+        "note": "Phạm vi bảo vệ của TLS."
+      },
+      {
+        "title": "OWASP – File Upload",
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html",
+        "type": "docs",
+        "note": "Lưu tệp và kiểm soát quyền truy cập."
+      }
+    ],
+    "next_chapter": null
+  }
+}

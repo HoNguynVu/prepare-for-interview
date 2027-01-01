@@ -132,6 +132,8 @@
     "exercises": "Bài tập tự kiểm tra",
     "showSolution": "Xem đáp án",
     "quiz": "Trắc nghiệm",
+    "startSectionQuiz": "Làm trắc nghiệm ({count} câu)",
+    "otherQuizQuestions": "Câu hỏi bổ sung",
     "explanation": "Giải thích",
     "quizProgress": "Đã trả lời {answered}/{total} câu",
     "quizScore": "Kết quả: {score}/{total} câu đúng",

@@ -2,12 +2,14 @@
 
 import { useState } from "react";
 import { CheckCircle2, XCircle, RotateCcw } from "lucide-react";
-import type { Chapter } from "@/lib/chapter";
-import { makeLabeler } from "@/lib/chapter";
+import { makeLabeler, type ChapterQuizQuestion } from "@/lib/chapter";
 import { cn } from "@/lib/cn";
 import { MdInline } from "./Md";
 
-export function Quiz({ quiz, labels }: { quiz: NonNullable<Chapter["quiz"]>; labels: Record<string, string> }) {
+export function Quiz({ quiz, labels }: {
+  quiz: (ChapterQuizQuestion & { number: number })[];
+  labels: Record<string, string>;
+}) {
   const L = makeLabeler(labels);
   const [answers, setAnswers] = useState<Record<string, string>>({});
 
@@ -16,13 +18,13 @@ export function Quiz({ quiz, labels }: { quiz: NonNullable<Chapter["quiz"]>; lab
 
   return (
     <div className="space-y-4">
-      {quiz.map((q, idx) => {
+      {quiz.map((q) => {
         const picked = answers[q.id];
         return (
           <fieldset key={q.id} className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
             <legend className="sr-only">{q.prompt}</legend>
             <p className="font-medium leading-snug">
-              <span className="mr-2 text-zinc-400">{idx + 1}.</span>
+              <span className="mr-2 text-zinc-400">{q.number}.</span>
               <MdInline text={q.prompt} />
             </p>
             <div className="mt-3 space-y-2">

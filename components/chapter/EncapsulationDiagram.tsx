@@ -25,7 +25,7 @@ export function EncapsulationDiagram({ diagram }: { diagram: EncapsulationDiagra
       <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-900/40">
         <div className="min-w-[34rem] space-y-2">
           {diagram.rows.map((row) => (
-            <div key={row.layer} className="flex items-stretch gap-3">
+            <div key={`${row.layer}-${row.pdu}`} className="flex items-stretch gap-3">
               <div className="w-28 shrink-0 py-1.5 text-right">
                 <div className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">{row.layer}</div>
                 {row.pdu && <div className="text-[11px] text-zinc-500">{row.pdu}</div>}

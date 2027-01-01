@@ -21,6 +21,14 @@ export interface ChapterQuestion {
   diagram_refs?: string[];
 }
 
+export interface ChapterQuizQuestion {
+  id: string;
+  prompt: string;
+  options: { id: string; text: string }[];
+  correct_option_id: string;
+  explanation?: string;
+}
+
 export interface ChapterLayerInfo {
   osi_number: number;
   osi_name: string;
@@ -91,6 +99,7 @@ export interface ChapterSection {
   comparison_table?: ChapterTable;
   worked_examples?: WorkedExample[];
   question_ids?: string[];
+  quiz_ids?: string[];
   source_urls?: string[];
 }
 
@@ -187,13 +196,7 @@ export interface Chapter {
   study_plan?: StudySession[];
   questions: ChapterQuestion[];
   exercises?: { id: string; prompt: string; answer_md: string; diagram_refs?: string[] }[];
-  quiz?: {
-    id: string;
-    prompt: string;
-    options: { id: string; text: string }[];
-    correct_option_id: string;
-    explanation?: string;
-  }[];
+  quiz?: ChapterQuizQuestion[];
   key_takeaways?: string[];
   references?: { id?: string; title: string; url: string; type?: string; note?: string }[];
   next_chapter?: { id: string; title: string };
@@ -244,10 +247,14 @@ export function normalizeLevel(raw?: string): Level {
 
 /** Plain text of a chapter, used for the search index. */
 export function chapterSearchText(c: Chapter): string {
-  const parts: string[] = [c.subtitle ?? "", ...(c.learning_objectives ?? [])];
+  const parts: string[] = [
+    c.subtitle ?? "",
+    ...(c.learning_objectives ?? []),
+    ...c.sections.map((section) => section.title),
+  ];
   for (const g of c.glossary ?? []) parts.push(g.term, g.definition);
   for (const s of c.sections) {
-    parts.push(s.title, s.content_md ?? "", ...(s.key_points ?? []));
+    parts.push(s.content_md ?? "", ...(s.key_points ?? []));
     for (const ex of s.worked_examples ?? []) parts.push(ex.title, ...ex.steps_md);
     for (const ex of s.code_examples ?? []) parts.push(ex.title, ex.code, ex.note ?? "");
     for (const command of s.commands ?? []) parts.push(command.platform, command.command, command.purpose);

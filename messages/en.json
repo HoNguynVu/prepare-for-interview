@@ -132,6 +132,8 @@
     "exercises": "Self-check exercises",
     "showSolution": "Show answer",
     "quiz": "Quiz",
+    "startSectionQuiz": "Take the quiz ({count} questions)",
+    "otherQuizQuestions": "Additional questions",
     "explanation": "Explanation",
     "quizProgress": "Answered {answered}/{total}",
     "quizScore": "Score: {score}/{total} correct",

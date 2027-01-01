@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { AlertTriangle, BookOpen, Clock, ExternalLink, HelpCircle, Lightbulb, Microscope, Server, Target } from "lucide-react";
+import { AlertTriangle, ArrowRight, BookOpen, Clock, ExternalLink, HelpCircle, Lightbulb, Microscope, Server, Target } from "lucide-react";
 import {
   CHAPTER_ANCHORS,
   hasQuickRef,
@@ -29,7 +29,20 @@ interface ChapterViewProps {
 export function ChapterView({ chapter, labels, chapterLinks = {} }: ChapterViewProps) {
   const L = makeLabeler(labels);
   const questionsById = new Map(chapter.questions.map((q) => [q.id, q]));
-  const sections = [...chapter.sections].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  const remainingQuiz = new Map(chapter.quiz?.map((q, index) => [q.id, { ...q, number: index + 1 }]));
+  const sections = [...chapter.sections]
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    .map((section) => {
+      const quiz = (section.quiz_ids ?? []).flatMap((id) => {
+        const question = remainingQuiz.get(id);
+        if (!question) return [];
+        remainingQuiz.delete(id);
+        return [question];
+      });
+      return { section, quiz, quizAnchor: `${CHAPTER_ANCHORS.quiz}-${section.id}` };
+    });
+  const quizGroups = sections.filter(({ quiz }) => quiz.length > 0);
+  const ungroupedQuiz = [...remainingQuiz.values()];
   const diagramLinks = chapterDiagramLinks(chapter);
   const chapterDiagrams = Object.entries(chapter.diagrams ?? {}).filter(([id]) => !diagramLinks[id]);
 
@@ -38,7 +51,7 @@ export function ChapterView({ chapter, labels, chapterLinks = {} }: ChapterViewP
       <Overview chapter={chapter} chapterLinks={chapterLinks} L={L} />
       {!!chapter.study_plan?.length && <StudyPlan chapter={chapter} L={L} />}
 
-      {sections.map((s) => (
+      {sections.map(({ section: s, quiz, quizAnchor }) => (
         <SectionBlock key={s.id} section={s} chapter={chapter} labels={labels} L={L}>
           {(s.question_ids ?? []).length > 0 && (
             <RelatedQuestions
@@ -47,6 +60,15 @@ export function ChapterView({ chapter, labels, chapterLinks = {} }: ChapterViewP
               diagramLinks={diagramLinks}
               L={L}
             />
+          )}
+          {quiz.length > 0 && (
+            <a
+              href={`#${quizAnchor}`}
+              className="inline-flex items-center gap-2 rounded-lg border border-brand-200 px-3 py-2 text-sm font-medium text-brand-700 transition hover:bg-brand-50 dark:border-brand-800 dark:text-brand-300 dark:hover:bg-brand-950"
+            >
+              {L("startSectionQuiz", { count: quiz.length })}
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </a>
           )}
         </SectionBlock>
       ))}
@@ -110,7 +132,31 @@ export function ChapterView({ chapter, labels, chapterLinks = {} }: ChapterViewP
 
       {chapter.quiz && chapter.quiz.length > 0 && (
         <Block id={CHAPTER_ANCHORS.quiz} title={L("quiz")}>
-          <Quiz quiz={chapter.quiz} labels={labels} />
+          <div className="space-y-8">
+            {quizGroups.length > 0 && (
+              <ul className="grid gap-x-5 gap-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-sm dark:border-zinc-800 dark:bg-zinc-900/40 sm:grid-cols-2">
+                {quizGroups.map(({ section, quizAnchor }) => (
+                  <li key={section.id}>
+                    <a href={`#${quizAnchor}`} className="text-brand-700 hover:underline dark:text-brand-300">
+                      {section.title}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {quizGroups.map(({ section, quiz, quizAnchor }) => (
+              <section key={section.id} id={quizAnchor} aria-labelledby={`${quizAnchor}-title`} className="scroll-mt-24">
+                <h3 id={`${quizAnchor}-title`} className="mb-3 text-lg font-semibold tracking-tight">{section.title}</h3>
+                <Quiz quiz={quiz} labels={labels} />
+              </section>
+            ))}
+            {ungroupedQuiz.length > 0 && (
+              <div>
+                {quizGroups.length > 0 && <h3 className="mb-3 text-lg font-semibold tracking-tight">{L("otherQuizQuestions")}</h3>}
+                <Quiz quiz={ungroupedQuiz} labels={labels} />
+              </div>
+            )}
+          </div>
         </Block>
       )}
 
